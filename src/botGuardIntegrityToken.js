@@ -47,3 +47,33 @@ export async function requestUsableIntegrityToken(requestIntegrityToken) {
   }
   return result
 }
+
+/**
+ * BotGuard runs (each in a new page with a cleared session) before using a PO token minted from a degraded integrity
+ * token. Some runs only ever get the degraded kind, however many snapshots they take; a fresh run usually doesn't.
+ */
+export const MAX_BOTGUARD_RUNS = 8
+
+/**
+ * @typedef {object} BotGuardRunResult
+ * @property {string} poToken
+ * @property {boolean} integrityTokenDegraded whether the PO token was minted from a degraded integrity token
+ */
+
+/**
+ * Runs BotGuard until a run mints its PO token from a usual integrity token, or the runs run out. A retry that throws
+ * keeps the PO token already minted: a session pending attestation can still recover through a player reload.
+ * @param {() => Promise<BotGuardRunResult>} run
+ * @returns {Promise<string>} the PO token
+ */
+export async function runBotGuardUntilUsable(run) {
+  let result = await run()
+  for (let attempt = 1; attempt < MAX_BOTGUARD_RUNS && result.integrityTokenDegraded; attempt++) {
+    try {
+      result = await run()
+    } catch {
+      break
+    }
+  }
+  return result.poToken
+}

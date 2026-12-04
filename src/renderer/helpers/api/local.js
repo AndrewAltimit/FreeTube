@@ -575,6 +575,29 @@ function buildSessionFromYtConfig(ytConfig, fetchFunc) {
   )
 }
 
+/** Length of the n parameter in the SABR streaming URL of a /player response */
+const PLAYER_ENDPOINT_N_LENGTH = 18
+
+/**
+ * Whether the player response embedded in a watch page can be played as it is.
+ *
+ * About half of the embedded responses carry a shorter (15-character) n parameter in the SABR streaming URL.
+ * The player script's n function turns it into a value googlevideo rejects with HTTP 403 (YouTube's own player
+ * handles that kind with browser state FreeTube doesn't have), while /player responses carry the usual kind.
+ * Any n of another length means a fresh /player request, which costs a request but plays.
+ * @param {object | undefined} playerResponse
+ * @returns {boolean}
+ */
+export function canUseEmbeddedPlayerResponse(playerResponse) {
+  const url = playerResponse?.streamingData?.serverAbrStreamingUrl
+  if (!url) {
+    return true
+  }
+
+  const n = new URL(url).searchParams.get('n')
+  return n === null || n.length === PLAYER_ENDPOINT_N_LENGTH
+}
+
 /**
  * @param {string} videoId
  * @param {number} signatureTimestamp
@@ -712,7 +735,7 @@ export async function getLocalVideoInfo(id, { reloadPlaybackToken } = {}) {
       }).watchNextResponse
     }
   } else {
-    if (htmlExtracts.playerResponse && !reloadPlaybackToken) {
+    if (htmlExtracts.playerResponse && !reloadPlaybackToken && canUseEmbeddedPlayerResponse(htmlExtracts.playerResponse)) {
       totalAdTimeMilliseconds = extractTotalAdTimeMilliseconds(htmlExtracts.playerResponse)
 
       playerResponse = { data: htmlExtracts.playerResponse }
