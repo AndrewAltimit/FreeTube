@@ -2,7 +2,7 @@ import { BotGuardClient } from 'bgutils-js/botguard'
 import { buildURL, GOOG_API_KEY } from 'bgutils-js/utils'
 import { WebPoMinter } from 'bgutils-js/webpo'
 
-import { requestUsableIntegrityToken } from './botGuardIntegrityToken.js'
+import { isDegradedIntegrityToken, requestUsableIntegrityToken } from './botGuardIntegrityToken.js'
 
 // This script has it's own webpack config, as it gets passed as a string to Electron's evaluateJavaScript function
 // in src/main/poTokenGenerator.js
@@ -109,5 +109,9 @@ export default async function (videoId, context, initialAttestationData, ytConfi
 
   const integrityTokenBasedMinter = await WebPoMinter.create({ integrityToken }, webPoSignalOutput)
 
-  return await integrityTokenBasedMinter.mintAsWebsafeString(videoId)
+  // returned to src/main/poTokenGenerator.js, which runs BotGuard again when the integrity token is degraded
+  return {
+    poToken: await integrityTokenBasedMinter.mintAsWebsafeString(videoId),
+    integrityTokenDegraded: isDegradedIntegrityToken(integrityToken)
+  }
 }

@@ -882,3 +882,30 @@ describe('ShoppingTimelyShelfView parser', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 })
+
+describe('canUseEmbeddedPlayerResponse', () => {
+  const withSabrN = (n) => ({
+    streamingData: { serverAbrStreamingUrl: `https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1&sabr=1&n=${n}&c=WEB` },
+  })
+
+  it('uses an embedded response whose n is the kind /player responses carry', () => {
+    expect(local.canUseEmbeddedPlayerResponse(withSabrN('eReXyVGHCEqrDD8Bnn'))).toBe(true)
+  })
+
+  it('asks /player again for the shorter n that googlevideo rejects once deciphered', () => {
+    expect(local.canUseEmbeddedPlayerResponse(withSabrN('K_5zLT-L6YVxiUI'))).toBe(false)
+  })
+
+  it('asks /player again for an n of any other length', () => {
+    expect(local.canUseEmbeddedPlayerResponse(withSabrN('a'.repeat(20)))).toBe(false)
+  })
+
+  it('uses responses without a SABR URL or n as they are', () => {
+    expect(local.canUseEmbeddedPlayerResponse({ streamingData: { hlsManifestUrl: 'https://example.com/hls' } })).toBe(true)
+    expect(local.canUseEmbeddedPlayerResponse({ playabilityStatus: { status: 'LOGIN_REQUIRED' } })).toBe(true)
+    expect(local.canUseEmbeddedPlayerResponse(undefined)).toBe(true)
+    expect(local.canUseEmbeddedPlayerResponse({
+      streamingData: { serverAbrStreamingUrl: 'https://rr1---sn-abc.googlevideo.com/videoplayback?sabr=1' },
+    })).toBe(true)
+  })
+})
