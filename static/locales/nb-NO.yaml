@@ -41,7 +41,6 @@ Global:
     Video Count: 1 video | {count} videoer
     View Count: 1 visning | {count} visninger
     Like Count: 1 liker | {count} liker
-    Replies Remaining: "{' '}(1 gjenstår) | {' '}({count} gjenstående)"
 Search / Go to URL: 'Søk / gå til nettadresse'
   # In Filter Button
 Search Filters:
@@ -88,6 +87,7 @@ Search Filters:
     Features: Funksjoner
     360 Video: 360 Video
   Clear Filters: Tilbakestill filtere
+  No results found: Ingen resultater ble funnet. Prøv andre nøkkelord eller juster søkefilterene
 Subscriptions:
     # On Subscriptions Page
   Subscriptions: 'Abonnementer'
@@ -517,6 +517,7 @@ Settings:
     Setting object has insufficient data, skipping item: Innstillingsobjektet har utilstrekkelige data, hopper over komponenten
     Unknown setting key: 'Ukjent innstillingsnøkkel: {key}'
     Non-transferable setting key: 'Uoverførbar innstillingsnøkkel: {key}'
+    Playlists have been successfully imported: 1/{total} spilleliste har blitt importert | {count}/{total} spillelister har blitt importert
   Proxy Settings:
     Region: Region
     Clicking on Test Proxy will send a request to: Klikk på «Test mellomtjener» for å sende en forespørsel til
@@ -934,6 +935,7 @@ Comments:
   View {replyCount} replies from {channelName} and others: Vis {replyCount} svar fra {channelName} og andre
   Loading replies: Laster inn svar...
   Comments are turned off: Kommentarer er skrudd av
+  Show Replies: Vis svar
 Up Next: 'Neste'
 
 # Toast Messages

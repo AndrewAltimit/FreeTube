@@ -38,7 +38,6 @@ Global:
     Watching Count: 1 個正在觀看 | {count} 個正在觀看
     Comment Count: 1 則留言 | {count} 則留言
     Like Count: 1 個喜歡 | {count} 個喜歡
-    Replies Remaining: （還有 1 則）|（還有 {count} 則）
 Search / Go to URL: '搜尋/ 前往網址'
   # In Filter Button
 Search Filters:
@@ -85,6 +84,7 @@ Search Filters:
     Creative Commons: 創用CC
     3D: 3D
   Clear Filters: 清除篩選
+  No results found: 未找到任何結果。請嘗試使用不同的關鍵字或調整搜尋篩選條件
 Subscriptions:
     # On Subscriptions Page
   Subscriptions: '訂閱'
@@ -514,6 +514,7 @@ Settings:
     Setting object has insufficient data, skipping item: 設定物件的資料不足，將跳過該項目
     Unknown setting key: 未知的設定鍵：{key}
     Non-transferable setting key: 無法轉移的設定鍵：{key}
+    Playlists have been successfully imported: 已成功匯入 1 個播放清單，共 {total} 個 | 已成功匯入 {count} 個播放清單，共 {total} 個
   Distraction Free Settings:
     Hide Video Likes And Dislikes: 隱藏影片喜歡與不喜歡
     Distraction Free Settings: 勿擾
@@ -934,6 +935,7 @@ Comments:
   View {replyCount} replies from {channelName} and others: 檢視來自 {channelName} 與其他頻道的 {replyCount} 則回覆
   Loading replies: 正在載入回覆⋯⋯
   Comments are turned off: 留言已關閉
+  Show Replies: 顯示回覆
 Up Next: '觀看其他類似影片'
 
 # Toast Messages
