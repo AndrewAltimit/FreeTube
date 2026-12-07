@@ -186,11 +186,14 @@ export default defineComponent({
       errorMessage: null,
       /** @type {string[]|null} */
       customErrorIcon: null,
+      thumbnailOnly: false,
       videoGenreIsMusic: false,
       contentDisclosures: null,
       /** @type {Date|null} */
       streamingDataExpiryDate: null,
       currentPlaybackRate: null,
+
+      isReloadingView: false,
     }
   },
   computed: {
@@ -369,31 +372,39 @@ export default defineComponent({
   },
   methods: {
     async reloadView() {
-      await this.handleRouteChange()
+      if (this.isReloadingView) { return }
 
-      if (this.$refs.player) {
-        await this.destroyPlayer()
-      }
+      try {
+        this.isReloadingView = true
 
-      // react to route changes...
-      this.videoId = this.$route.params.id
-      this.resetVideoState()
+        await this.handleRouteChange()
 
-      this.firstLoad = true
-      this.videoPlayerLoaded = false
-      this.activeFormat = this.defaultVideoFormat
+        if (this.$refs.player) {
+          await this.destroyPlayer()
+        }
 
-      this.checkIfTimestamp()
-      this.checkIfPlaylist()
-      this.setViewingModeOnRouteChange()
+        // react to route changes...
+        this.videoId = this.$route.params.id
+        this.resetVideoState()
 
-      switch (this.backendPreference) {
-        case 'local':
-          await this.getVideoInformationLocal()
-          break
-        case 'invidious':
-          this.getVideoInformationInvidious()
-          break
+        this.firstLoad = true
+        this.videoPlayerLoaded = false
+        this.activeFormat = this.defaultVideoFormat
+
+        this.checkIfTimestamp()
+        this.checkIfPlaylist()
+        this.setViewingModeOnRouteChange()
+
+        switch (this.backendPreference) {
+          case 'local':
+            await this.getVideoInformationLocal()
+            break
+          case 'invidious':
+            this.getVideoInformationInvidious()
+            break
+        }
+      } finally {
+        this.isReloadingView = false
       }
     },
 
@@ -440,6 +451,7 @@ export default defineComponent({
       this.playabilityStatus = ''
       this.adEndTimeUnixMs = 0
       this.errorMessage = null
+      this.thumbnailOnly = false
       this.customErrorIcon = null
       this.videoGenreIsMusic = false
       this.streamingDataExpiryDate = null
@@ -519,7 +531,6 @@ export default defineComponent({
       try {
         const videoInfo = await getLocalVideoInfo(this.videoId)
         const { info: result, poToken, clientInfo, adEndTimeUnixMs, contentDisclosures } = videoInfo
-        this.contentDisclosures = contentDisclosures || null
 
         const playabilityStatus = result.playability_status
         this.playabilityStatus = playabilityStatus.status
@@ -529,11 +540,22 @@ export default defineComponent({
           // Private videos cannot be played in FreeTube, as they require to be logged as the owner of the video
           // so there is no point continuing or trying any other backends as it will always fail
           this.errorMessage = this.t('Video.Private')
+          this.thumbnailOnly = true
           this.thumbnail = this.getUnavailableVideoThumbnail()
           this.isLoading = false
           this.updateTitle()
           return
         }
+
+        // The apostrophe is intentionally that one (char code 8217), because that is the one YouTube uses
+        const BOT_MESSAGE = 'Sign in to confirm you’re not a bot'
+
+        if (playabilityStatus.status === 'LOGIN_REQUIRED' && !result.primary_info && playabilityStatus.reason === BOT_MESSAGE) {
+          // Full captcha page, nothing usable was returned
+          throw new Error(this.t('Video.IP block'))
+        }
+
+        this.contentDisclosures = contentDisclosures || null
 
         this.adEndTimeUnixMs = adEndTimeUnixMs
 
@@ -691,9 +713,6 @@ export default defineComponent({
         this.videoChaptersKind = chaptersKind
         this.hlsAudioMetadata = []
 
-        // The apostrophe is intentionally that one (char code 8217), because that is the one YouTube uses
-        const BOT_MESSAGE = 'Sign in to confirm you’re not a bot'
-
         const isDrmProtected = result.streaming_data?.adaptive_formats.some(format => format.drm_families || format.drm_track_type)
 
         if (playabilityStatus.status === 'UNPLAYABLE' || playabilityStatus.status === 'LOGIN_REQUIRED' || isDrmProtected) {
@@ -734,14 +753,7 @@ export default defineComponent({
             }
           }
 
-          if (this.backendFallback) {
-            throw new Error(errorText)
-          } else {
-            this.errorMessage = errorText
-            this.isLoading = false
-            this.updateTitle()
-            return
-          }
+          throw new Error(errorText)
         }
 
         if (!this.hideLiveChat && (this.isLive || this.isUpcoming) && result.livechat) {
@@ -965,6 +977,7 @@ export default defineComponent({
           this.getVideoInformationInvidious()
         } else {
           this.isLoading = false
+          this.updateTitle()
 
           if (!this.thumbnail) {
             this.thumbnail = this.getUnavailableVideoThumbnail()

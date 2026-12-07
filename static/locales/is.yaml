@@ -40,7 +40,6 @@ Global:
     Watching Count: 1 að horfa | {count} að horfa
     Like Count: 1 líkaði | {count} líkaði
     Comment Count: 1 athugasemd | {count} athugasemdir
-    Replies Remaining: "{' '}(1 eftir) | {' '}({count} eftir)"
 Version {versionNumber} is now available!  Click for more details: 'Útgáfa {versionNumber} er tiltæk!  Smelltu til að skoða nánar'
 Download From Site: 'Sækja af vefsvæði'
 
@@ -91,6 +90,7 @@ Search Filters:
     VR180: VR180
     Features: Eiginleikar
   Clear Filters: Hreinsa síur
+  No results found: Engar niðurstöður fundust. Prófaðu önnur leitarorð eða breyttu leitasíum
 Subscriptions:
     # On Subscriptions Page
   Subscriptions: 'Áskriftir'
@@ -522,6 +522,7 @@ Settings:
     Add: Bæta við
     Remove: Fjarlægja
     Hide Channel Shows: Fela rásarflipann "Þættir"
+    More Items Count: +{count} til viðbótar…
   Data Settings:
     Data Settings: 'Gögn'
     Select Export Type: 'Veldu tegund útflutnings'
@@ -976,6 +977,7 @@ Comments:
   Hide Replies: Fela svar | Fela svör
   Loading replies: Hleð inn svörum...
   Comments are turned off: Slökkt er á athugasemdum
+  Show Replies: Birta svör
 Up Next: 'Næst í spilun'
 
 #Tooltips

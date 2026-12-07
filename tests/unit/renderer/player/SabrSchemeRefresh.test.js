@@ -52,7 +52,7 @@ function initSegmentResponse(protectionStatus, formatId = { itag: 137, lastModif
     [UMPPartId.MEDIA_HEADER, MediaHeader.encode({
       headerId: MEDIA_HEADER_ID,
       formatId,
-      isInitSeg: true,
+      isInitializationSegment: true,
     }).finish()],
     [UMPPartId.MEDIA, new Uint8Array([MEDIA_HEADER_ID, ...MEDIA_BYTES])],
     [UMPPartId.MEDIA_END, new Uint8Array([MEDIA_HEADER_ID])],

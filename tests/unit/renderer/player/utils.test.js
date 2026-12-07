@@ -352,7 +352,19 @@ describe('logShakaError', () => {
     expect(message).toContain(`Severity: CRITICAL (${Severity.CRITICAL})`)
     expect(message).toContain(`Category: MEDIA (${Category.MEDIA})`)
     expect(message).toContain(`Code: MP4_SIDX_WRONG_BOX_TYPE (${Code.MP4_SIDX_WRONG_BOX_TYPE})`)
-    expect(rest).toEqual(['\n\nshaka-player Data:', '["extra"]', '\n\nFreeTube data:', '{"a":1}'])
+    expect(rest).toEqual(['\n\nshaka-player Data:', JSON.stringify(['extra'], null, 2), '\n\nFreeTube data:', '{"a":1}'])
+  })
+
+  it('keeps the message and stack of an Error in the data', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { Severity, Category, Code } = shaka.util.Error
+    const cause = new TypeError('original failure')
+    const error = new shaka.util.Error(Severity.RECOVERABLE, Category.NETWORK, Code.HTTP_ERROR, 'https://x', cause)
+
+    logShakaError(error, 'ctx', 'vid123')
+
+    const data = JSON.parse(spy.mock.calls[0][2])
+    expect(data[1]).toEqual({ name: 'TypeError', message: 'original failure', stack: cause.stack })
   })
 })
 

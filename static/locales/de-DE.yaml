@@ -38,7 +38,6 @@ Global:
     Watching Count: 1 Zuschauer | {count} Zuschauende
     Comment Count: 1 Kommentar | {count} Kommentare
     Like Count: 1 Gefällt mir | {count} Gefällt mir
-    Replies Remaining: "{' '}(1 verbleibend) | {' '}({count} verbleibend)"
 Search / Go to URL: Suchen / URL öffnen
   # In Filter Button
 Search Filters:
@@ -85,6 +84,7 @@ Search Filters:
     Creative Commons: Creative-Commons
     Location: Region
   Clear Filters: Suchfilter zurücksetzen
+  No results found: Keine Ergebnisse gefunden. Probieren Sie verschiedene Schlüsselwörter aus oder passen Sie die Suchfilter an
 Subscriptions:
     # On Subscriptions Page
   Subscriptions: Abos
@@ -515,6 +515,7 @@ Settings:
     Setting object has insufficient data, skipping item: Das Objekt enthält unzureichende Daten, Element wird übersprungen
     Unknown setting key: 'Unbekannter Einstellungsschlüssel: {key}'
     Non-transferable setting key: 'Nicht übertragbarer Einstellungsschlüssel: {key}'
+    Playlists have been successfully imported: 1/{total} Wiedergabeliste wurde erfolgreich importiert | {count}/{total} Wiedergabelisten wurden erfolgreich importiert
   Distraction Free Settings:
     Hide Live Chat: Live-Chat ausblenden
     Hide Popular Videos: Beliebte Videos ausblenden
@@ -933,6 +934,7 @@ Comments:
   View {replyCount} replies from {channelName} and others: '{replyCount} Antworten von {channelName} und anderen ansehen'
   Loading replies: Antworten laden...
   Comments are turned off: Kommentare sind deaktiviert
+  Show Replies: Antworten anzeigen
 Up Next: Nächster Titel
 
 # Toast Messages

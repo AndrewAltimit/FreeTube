@@ -41,6 +41,8 @@ function addErrors(originalData, newData, originalKeys, newKeys, file) {
   newKeys.forEach(newKey => {
     if (originalKeys.includes(newKey)) {
       if (typeof originalData[newKey] === 'object') {
+        // An empty section (`About:` with nothing under it) loads as null: not translated yet
+        if (newData[newKey] === null || typeof newData[newKey] !== 'object') return
         addErrors(originalData[newKey], newData[newKey], Object.keys(originalData[newKey]), Object.keys(newData[newKey]), file)
       } else if (isMissingInterpolation(originalData[newKey], newData[newKey], file)) {
         errors.push({ fileName: file, error: 'value is missing a template or has an extra template', key: newKey, defaultValue: originalData[newKey], value: newData[newKey] })
@@ -60,7 +62,7 @@ function addErrors(originalData, newData, originalKeys, newKeys, file) {
  * @param {String} otherValue
  */
 function isMissingInterpolation(defaultValue, otherValue, filename) {
-  if (otherValue === '') {
+  if (otherValue === '' || typeof otherValue !== 'string') {
     // not translated yet, we don't care
     return false
   }
