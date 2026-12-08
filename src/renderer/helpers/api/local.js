@@ -4,6 +4,7 @@ import { parseLooseJSON } from 'bgutils-js/utils'
 
 import { SEARCH_CHAR_LIMIT } from '../../../constants'
 import { PlayerCache } from './PlayerCache'
+import { withInnertubeRetry } from './retryFetch'
 import {
   CHANNEL_HANDLE_REGEX,
   calculatePublishedDate,
@@ -119,7 +120,7 @@ async function createSession({ withPlayer = false, location = undefined, safetyM
     client_type: clientType,
 
     // use browser fetch
-    fetch: (fetchFunc ?? ((input, init) => fetch(input, init))),
+    fetch: withInnertubeRetry(fetchFunc ?? ((input, init) => fetch(input, init))),
     cache,
     generate_session_locally: !!generateSessionLocally
   })
@@ -571,7 +572,7 @@ function buildSessionFromYtConfig(ytConfig, fetchFunc) {
 
   return new Session(
     context, ytConfig.INNERTUBE_API_KEY, ytConfig.INNERTUBE_API_VERSION,
-    0, undefined, undefined, undefined, fetchFunc
+    0, undefined, undefined, undefined, withInnertubeRetry(fetchFunc)
   )
 }
 
