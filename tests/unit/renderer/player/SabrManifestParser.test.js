@@ -1,21 +1,16 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import shaka from 'shaka-player'
 
 import { buildSidx, buildWebmCues, buildWebmInit, concat } from './fixtures/binary.js'
 
 // The parser class is private; the module only registers a factory with shaka.
 // Capture that factory by intercepting the registration during import.
-let createParser
-let MANIFEST_TYPE_SABR
-
-beforeAll(async () => {
-  const register = vi.spyOn(shaka.media.ManifestParser, 'registerParserByMime')
-  const module = await import('../../../../src/renderer/helpers/player/SabrManifestParser.js')
-  MANIFEST_TYPE_SABR = module.MANIFEST_TYPE_SABR
-  const call = register.mock.calls.find(([mime]) => mime === MANIFEST_TYPE_SABR)
-  createParser = call[1]
-  register.mockRestore()
-})
+// Keep this import out of beforeAll: it loads much of the renderer, which can
+// take longer than the hook timeout on a busy machine.
+const register = vi.spyOn(shaka.media.ManifestParser, 'registerParserByMime')
+const { MANIFEST_TYPE_SABR } = await import('../../../../src/renderer/helpers/player/SabrManifestParser.js')
+const createParser = register.mock.calls.find(([mime]) => mime === MANIFEST_TYPE_SABR)[1]
+register.mockRestore()
 
 function audioFormat(overrides = {}) {
   return {
