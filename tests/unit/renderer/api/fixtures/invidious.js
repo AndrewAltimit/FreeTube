@@ -30,7 +30,10 @@ export function invidiousComment(overrides = {}) {
     commentId: 'Ugcomment',
     authorId: 'UCcommenter',
     author: '@commenter',
-    authorThumbnail: 'https://yt3.ggpht.com/abc=s48',
+    authorThumbnails: [
+      { url: 'https://yt3.ggpht.com/abc=s32', width: 32, height: 32 },
+      { url: 'https://yt3.ggpht.com/abc=s48', width: 48, height: 48 },
+    ],
     authorIsChannelOwner: false,
     isSponsor: false,
     likeCount: 5,

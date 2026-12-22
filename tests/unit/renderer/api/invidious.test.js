@@ -419,6 +419,12 @@ describe('comments', () => {
     expect(commentData[1]).toMatchObject({ isHearted: false, numReplies: 0, hasReplyToken: false, replyToken: '', memberIconUrl: '' })
   })
 
+  it('leaves the avatar empty when there are no author thumbnails', async () => {
+    mockApi({ 'comments/vid': { comments: [invidiousComment({ authorThumbnails: [] }), invidiousComment({ authorThumbnails: undefined })] } })
+    const { commentData } = await invidious.invidiousGetComments({ id: 'vid' })
+    expect(commentData.map(c => c.authorThumb)).toEqual(['', ''])
+  })
+
   it('returns reply continuations', async () => {
     mockApi({ 'comments/vid': { comments: [invidiousComment()] } })
     const { continuation, commentData } = await invidious.invidiousGetCommentReplies({ id: 'vid', replyToken: 'r' })
@@ -466,6 +472,15 @@ describe('community posts', () => {
     const video = await parsePost({ type: 'video', videoId: 'v', videoThumbnails: [{ url: 'https://i.ytimg.com/vi/v/1.jpg' }] })
     expect(video.postContent.type).toBe('video')
     expect(video.postContent.content.videoThumbnails[0].url).toBe(`${INSTANCE}/ggpht/vi/v/1.jpg`)
+  })
+
+  it('normalizes video attachments like other videos', async () => {
+    const video = await parsePost(invidiousVideo({ authorId: '' }))
+    expect(video.postContent.content.published).toBe(1700000000000)
+    expect(video.postContent.content.authorId).toBeNull()
+
+    const live = await parsePost(invidiousVideo({ liveNow: true }))
+    expect(live.postContent.content.published).toBe(NOW)
   })
 
   it('parses poll and quiz attachments', async () => {

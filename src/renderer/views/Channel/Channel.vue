@@ -570,6 +570,8 @@ watch(route, () => {
     return
   }
   isLoading.value = true
+  // Loads still in flight for the previous channel get ignored, so they won't reset this themselves
+  isElementListLoading.value = false
 
   if (route.query.url) {
     resolveChannelUrl(route.query.url, route.params.currentTab)
@@ -732,7 +734,7 @@ async function getChannelLocal() {
       channelName_ = ageGate.channel_title
       channelThumbnailUrl = ageGate.avatar[0].url
 
-      channelName.value = channelName
+      channelName.value = channelName_
       thumbnailUrl.value = channelThumbnailUrl
 
       store.commit('setAppTitle', channelName_)
@@ -1000,7 +1002,7 @@ async function getChannelInfoInvidious() {
   channelInstance = null
   channelAboutLinks.value = []
 
-  const expectedId = id.value
+  let expectedId = id.value
   try {
     const response = await invidiousGetChannelInfo(id.value)
 
@@ -1013,6 +1015,7 @@ async function getChannelInfoInvidious() {
     channelName.value = channelName_
     store.commit('setAppTitle', channelName_)
     id.value = channelId
+    expectedId = channelId
     isFamilyFriendly.value = response.isFamilyFriendly
     subCount.value = response.subCount
     const thumbnail = response.authorThumbnails[3].url
@@ -1089,6 +1092,8 @@ async function getChannelInfoInvidious() {
 
     isLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     setErrorMessage(err)
     console.error(err)
 
@@ -1257,8 +1262,12 @@ async function channelInvidiousVideos(sortByChanged = false) {
     isElementListLoading.value = true
   }
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelVideos(id.value, videoSortBy.value, videoContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     if (more) {
       latestVideos.value = latestVideos.value.concat(response.videos)
     } else {
@@ -1274,6 +1283,8 @@ async function channelInvidiousVideos(sortByChanged = false) {
       })
     }
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1398,8 +1409,12 @@ async function channelInvidiousShorts(sortByChanged = false) {
     isElementListLoading.value = true
   }
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelShorts(id.value, shortSortBy.value, shortContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     if (more) {
       latestShorts.value = latestShorts.value.concat(response.videos)
     } else {
@@ -1419,6 +1434,8 @@ async function channelInvidiousShorts(sortByChanged = false) {
       })
     }
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1533,8 +1550,12 @@ async function channelInvidiousLive(sortByChanged) {
     isElementListLoading.value = true
   }
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelLive(id.value, liveSortBy.value, liveContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     if (more) {
       latestLive.value = latestLive.value.concat(response.videos)
     } else {
@@ -1550,6 +1571,8 @@ async function channelInvidiousLive(sortByChanged) {
       })
     }
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1654,12 +1677,18 @@ async function getChannelPlaylistsLocalMore() {
 async function getPlaylistsInvidious() {
   isElementListLoading.value = true
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelPlaylists(id.value, playlistSortBy.value)
+    if (expectedId !== id.value) { return }
+
     playlistContinuationData.value = response.continuation || null
     latestPlaylists.value = response.playlists
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1675,12 +1704,18 @@ async function getPlaylistsInvidious() {
 }
 
 async function getPlaylistsInvidiousMore() {
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelPlaylists(id.value, playlistSortBy.value, playlistContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     playlistContinuationData.value = response.continuation || null
     latestPlaylists.value = latestPlaylists.value.concat(response.playlists)
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
 
     const errorMessage = t('Invidious API Error (Click to copy)')
@@ -1770,12 +1805,18 @@ async function getChannelReleasesLocalMore() {
 async function channelInvidiousReleases() {
   isElementListLoading.value = true
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelReleases(id.value)
+    if (expectedId !== id.value) { return }
+
     releaseContinuationData.value = response.continuation || null
     latestReleases.value = response.playlists
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1791,12 +1832,18 @@ async function channelInvidiousReleases() {
 }
 
 async function channelInvidiousReleasesMore() {
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelReleases(id.value, releaseContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     releaseContinuationData.value = response.continuation || null
     latestReleases.value = latestReleases.value.concat(response.playlists)
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1861,12 +1908,18 @@ async function getChannelPodcastsLocalMore() {
 async function channelInvidiousPodcasts() {
   isElementListLoading.value = true
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelPodcasts(id.value)
+    if (expectedId !== id.value) { return }
+
     podcastContinuationData.value = response.continuation || null
     latestPodcasts.value = response.playlists
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
 
     const errorMessage = t('Invidious API Error (Click to copy)')
@@ -1884,12 +1937,18 @@ async function channelInvidiousPodcasts() {
 }
 
 async function channelInvidiousPodcastsMore() {
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelPodcasts(id.value, podcastContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     podcastContinuationData.value = response.continuation || null
     latestPodcasts.value = latestPodcasts.value.concat(response.playlists)
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1956,12 +2015,18 @@ async function getChannelCoursesLocalMore() {
 async function channelInvidiousCourses() {
   isElementListLoading.value = true
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelCourses(id.value)
+    if (expectedId !== id.value) { return }
+
     coursesContinuationData.value = response.continuation || null
     latestCourses.value = response.playlists
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
 
     const errorMessage = t('Invidious API Error (Click to copy)')
@@ -1979,12 +2044,18 @@ async function channelInvidiousCourses() {
 }
 
 async function channelInvidiousCoursesMore() {
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelCourses(id.value, coursesContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     coursesContinuationData.value = response.continuation || null
     latestCourses.value = latestCourses.value.concat(response.playlists)
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -2051,12 +2122,18 @@ async function getChannelShowsLocalMore() {
 async function channelInvidiousShows() {
   isElementListLoading.value = true
 
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelShows(id.value)
+    if (expectedId !== id.value) { return }
+
     showsContinuationData.value = response.continuation || null
     latestShows.value = response.playlists
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
 
     const errorMessage = t('Invidious API Error (Click to copy)')
@@ -2074,12 +2151,18 @@ async function channelInvidiousShows() {
 }
 
 async function channelInvidiousShowsMore() {
+  const expectedId = id.value
+
   try {
     const response = await getInvidiousChannelShows(id.value, showsContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     showsContinuationData.value = response.continuation || null
     latestShows.value = latestShows.value.concat(response.playlists)
     isElementListLoading.value = false
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -2169,8 +2252,12 @@ async function getCommunityPostsLocalMore() {
 async function getCommunityPostsInvidious() {
   const more = !isNullOrEmpty(communityContinuationData.value)
 
+  const expectedId = id.value
+
   try {
     const { posts, continuation } = await invidiousGetCommunityPosts(id.value, communityContinuationData.value)
+    if (expectedId !== id.value) { return }
+
     if (more) {
       latestCommunityPosts.value = latestCommunityPosts.value.concat(posts)
     } else {
@@ -2185,6 +2272,8 @@ async function getCommunityPostsInvidious() {
       })
     }
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
 
     const errorMessage = t('Invidious API Error (Click to copy)')
@@ -2266,8 +2355,11 @@ async function searchChannelLocal() {
 }
 
 async function searchChannelInvidious() {
+  const expectedId = id.value
+
   try {
     const response = await searchInvidiousChannel(id.value, lastSearchQuery.value, searchPage)
+    if (expectedId !== id.value) { return }
 
     if (hideChannelPlaylists.value) {
       searchResults.value = searchResults.value.concat(response.filter(item => item.type !== 'playlist'))
@@ -2278,6 +2370,8 @@ async function searchChannelInvidious() {
     isSearchTabLoading.value = false
     searchPage++
   } catch (err) {
+    if (expectedId !== id.value) { return }
+
     console.error(err)
 
     const errorMessage = t('Invidious API Error (Click to copy)')

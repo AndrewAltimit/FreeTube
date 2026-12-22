@@ -529,7 +529,7 @@ export async function invidiousGetVideoInformation(videoId) {
  *   comments: {
  *     authorId: string,
  *     author: string,
- *     authorThumbnail: string,
+ *     authorThumbnails: InvidiousImageObject[],
  *     authorIsChannelOwner: boolean,
  *     isSponsor: boolean,
  *     sponsorIconUrl?: string,
@@ -719,7 +719,7 @@ function parseInvidiousCommentData(response) {
       id: comment.commentId,
       dataType: 'invidious',
       authorId: comment.authorId,
-      authorThumb: youtubeImageUrlToInvidious(comment.authorThumbnail),
+      authorThumb: youtubeImageUrlToInvidious(comment.authorThumbnails?.at(-1)?.url),
       author: comment.author,
       likes: comment.likeCount,
       text: autolinker.link(invidiousImageUrlToInvidious(comment.contentHtml, getCurrentInstanceUrl())),
@@ -858,6 +858,8 @@ function parseInvidiousCommunityAttachments(data) {
       thumbnail.url = youtubeImageUrlToInvidious(thumbnail.url)
       return thumbnail
     })
+    normalizeOneInvidiousVideoAttributes(data)
+    setPublishedTimestamp(data)
     return {
       type: data.type,
       content: data

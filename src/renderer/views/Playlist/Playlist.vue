@@ -714,7 +714,7 @@ function getPlaylistItemsWithDuration() {
   modifiedPlaylistItems.forEach(video => {
     if (videoDurationPresent(video)) { return }
 
-    const videoHistory = historyCacheById[video.videoId]
+    const videoHistory = historyCacheById.value[video.videoId]
 
     if (typeof videoHistory !== 'undefined') {
       const fetchedLengthSeconds = videoDurationWithFallback(videoHistory)

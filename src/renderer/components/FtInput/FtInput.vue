@@ -441,8 +441,11 @@ function handleKeyDown(event) {
   } else {
     const selectedOptionValue = searchStateKeyboardSelectedOptionValue.value
 
+    // Leave shortcuts like Ctrl+C to the browser, AltGr is reported as Ctrl+Alt on Windows and does type characters
+    const isShortcut = event.metaKey || (event.ctrlKey && !event.altKey)
+
     // Keyboard selected & is char
-    if (!isNullOrEmpty(selectedOptionValue) && isKeyboardEventKeyPrintableChar(event.key)) {
+    if (!isShortcut && !isNullOrEmpty(selectedOptionValue) && isKeyboardEventKeyPrintableChar(event.key)) {
       // Update input based on KB selected suggestion value instead of current input value
       event.preventDefault()
       handleInput(`${selectedOptionValue}${event.key}`)
