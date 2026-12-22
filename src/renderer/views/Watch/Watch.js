@@ -82,6 +82,10 @@ export default defineComponent({
   },
   beforeRouteLeave: async function (to, from, next) {
     this.handleRouteChange()
+    // Discard any load that is still in progress, so that it can't change the title of the next page
+    this.loadId++
+    this.reloadPending = false
+    clearTimeout(this.autoplayInterruptionTimeout)
     window.removeEventListener('beforeunload', this.handleWatchProgressAutoSave)
     document.removeEventListener('keydown', this.resetAutoplayInterruptionTimeout)
     document.removeEventListener('click', this.resetAutoplayInterruptionTimeout)
@@ -194,6 +198,12 @@ export default defineComponent({
       currentPlaybackRate: null,
 
       isReloadingView: false,
+      /** The route changed while the view was reloading, so it has to be reloaded again */
+      reloadPending: false,
+      /** @type {string|null} route that the current reload is loading, null until it has read the route */
+      reloadingRoute: null,
+      /** Changes whenever a new load starts or the page is left, loads with an older ID must not touch the state */
+      loadId: 0,
     }
   },
   computed: {
@@ -278,6 +288,9 @@ export default defineComponent({
     autoplayPossible: function () {
       return (!this.watchingPlaylist && !this.hideRecommendedVideos && !!this.nextRecommendedVideo) ||
       (this.watchingPlaylist && !this.$refs.watchVideoPlaylist?.shouldStopDueToPlaylistEnd)
+    },
+    isHiddenByFamilyFriendlyOnly: function () {
+      return !this.isLoading && this.showFamilyFriendlyOnly && !this.isFamilyFriendly
     },
     hideChapters: function () {
       return this.$store.getters.getHideChapters
@@ -372,7 +385,19 @@ export default defineComponent({
   },
   methods: {
     async reloadView() {
-      if (this.isReloadingView) { return }
+      if (this.isReloadingView) {
+        if (this.$route.fullPath !== this.reloadingRoute) {
+          this.reloadPending = true
+
+          if (this.reloadingRoute !== null) {
+            // The response being waited for is for the previous route
+            this.loadId++
+          }
+        }
+        return
+      }
+
+      const loadId = ++this.loadId
 
       try {
         this.isReloadingView = true
@@ -382,6 +407,13 @@ export default defineComponent({
         if (this.$refs.player) {
           await this.destroyPlayer()
         }
+
+        // The page was left in the meantime
+        if (loadId !== this.loadId) { return }
+
+        // Route changes up to this point are covered by this reload
+        this.reloadPending = false
+        this.reloadingRoute = this.$route.fullPath
 
         // react to route changes...
         this.videoId = this.$route.params.id
@@ -405,6 +437,12 @@ export default defineComponent({
         }
       } finally {
         this.isReloadingView = false
+        this.reloadingRoute = null
+
+        if (this.reloadPending) {
+          this.reloadPending = false
+          await this.reloadView()
+        }
       }
     },
 
@@ -524,12 +562,16 @@ export default defineComponent({
     },
 
     getVideoInformationLocal: async function () {
+      const loadId = ++this.loadId
+
       if (this.firstLoad) {
         this.isLoading = true
       }
 
       try {
         const videoInfo = await getLocalVideoInfo(this.videoId)
+        if (loadId !== this.loadId) { return }
+
         const { info: result, poToken, clientInfo, adEndTimeUnixMs, contentDisclosures } = videoInfo
 
         const playabilityStatus = result.playability_status
@@ -891,10 +933,9 @@ export default defineComponent({
             }
           } else {
             // video might be region locked or something else. This leads to no formats being available
-            showToast(
-              this.t('This video is unavailable because of missing formats. This can happen due to country unavailability.'),
-              7000
-            )
+            this.errorMessage = this.t('This video is unavailable because of missing formats. This can happen due to country unavailability.')
+            this.isLoading = false
+            this.updateTitle()
             this.handleVideoEnded()
             return
           }
@@ -946,7 +987,10 @@ export default defineComponent({
               result.streaming_data.adaptive_formats[0]?.signature_cipher ||
               result.streaming_data.adaptive_formats[0]?.cipher
             ) {
-              this.manifestSrc = await this.createLocalDashManifest(result)
+              const manifestSrc = await this.createLocalDashManifest(result)
+              if (loadId !== this.loadId) { return }
+
+              this.manifestSrc = manifestSrc
               this.manifestMimeType = MANIFEST_TYPE_DASH
             } else {
               this.manifestSrc = null
@@ -968,6 +1012,8 @@ export default defineComponent({
         this.updateTitle()
       } catch (err) {
         console.error(err)
+        if (loadId !== this.loadId) { return }
+
         if (this.backendPreference === 'local' && this.backendFallback && !err.toString().includes('private') && !err.toString().includes('unavailable')) {
           const errorMessage = this.t('Local API Error (Click to copy)')
           showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -988,12 +1034,16 @@ export default defineComponent({
     },
 
     getVideoInformationInvidious: function () {
+      const loadId = ++this.loadId
+
       if (this.firstLoad) {
         this.isLoading = true
       }
 
       invidiousGetVideoInformation(this.videoId)
         .then(async result => {
+          if (loadId !== this.loadId) { return }
+
           if (result.error) {
             throw new Error(result.error)
           }
@@ -1152,7 +1202,10 @@ export default defineComponent({
               })
               ?.projectionType ?? null
 
-            this.manifestSrc = await this.createInvidiousDashManifest(result)
+            const manifestSrc = await this.createInvidiousDashManifest(result)
+            if (loadId !== this.loadId) { return }
+
+            this.manifestSrc = manifestSrc
             this.manifestMimeType = MANIFEST_TYPE_DASH
           }
 
@@ -1162,6 +1215,8 @@ export default defineComponent({
         })
         .catch(err => {
           console.error(err)
+          if (loadId !== this.loadId) { return }
+
           if (process.env.SUPPORTS_LOCAL_API && this.backendPreference === 'invidious' && this.backendFallback) {
             const errorMessage = this.t('Invidious API Error (Click to copy)')
             showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -1528,9 +1583,10 @@ export default defineComponent({
       this.playNextTimeout = setTimeout(() => {
         const player = this.$refs.player
 
-        if (player?.isPaused()) {
+        // There is no player when the video can't be played or is hidden
+        if (!player || player.isPaused()) {
           if (this.watchingPlaylist) {
-            this.$refs.watchVideoPlaylist.playNextVideo()
+            this.$refs.watchVideoPlaylist?.playNextVideo()
           } else {
             this.$router.push({
               path: `/watch/${nextVideoId}`

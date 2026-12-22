@@ -364,14 +364,23 @@ function enableLiveChat() {
 }
 
 async function getLiveChatLocal() {
-  const videoInfo = await getLocalVideoInfo(props.videoId)
+  try {
+    const { info } = await getLocalVideoInfo(props.videoId)
 
-  if (videoInfo.livechat) {
-    liveChatInstance = videoInfo.getLiveChat()
+    // Unmounted while loading
+    if (hasEnded) { return }
 
-    startLiveChatLocal()
-  } else {
-    showLiveChatUnavailable()
+    if (info.livechat) {
+      liveChatInstance = info.getLiveChat()
+
+      startLiveChatLocal()
+    } else {
+      showLiveChatUnavailable()
+    }
+  } catch (error) {
+    if (!hasEnded) {
+      handleError(error)
+    }
   }
 }
 
@@ -501,7 +510,8 @@ function parseLiveChatComment(comment) {
 function parseLiveChatSuperChat(superChat) {
   const parsedComment = {
     id: superChat.id,
-    message: autolinker.link(parseLocalTextRuns(superChat.message.runs, 20)),
+    // Paid messages don't have to contain any text
+    message: superChat.message?.runs ? autolinker.link(parseLocalTextRuns(superChat.message.runs, 20)) : '',
     author: {
       name: superChat.author.name.text,
       thumbnailUrl: superChat.author.thumbnails[0].url

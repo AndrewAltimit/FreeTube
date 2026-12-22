@@ -48,13 +48,14 @@ describe('translateSponsorBlockCategory', () => {
     ['selfpromo', 'self-promotion'],
     ['music_offtopic', 'music offtopic'],
     ['filler', 'filler'],
+    ['preview', 'recap'],
   ])('maps %s to its locale key', (category, key) => {
     expect(translateSponsorBlockCategory(category)).toBe(`t:Video.Sponsor Block category.${key}`)
   })
 
   it('returns unknown categories unchanged and logs', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(translateSponsorBlockCategory('preview')).toBe('preview')
+    expect(translateSponsorBlockCategory('chapter')).toBe('chapter')
     expect(error).toHaveBeenCalled()
   })
 })

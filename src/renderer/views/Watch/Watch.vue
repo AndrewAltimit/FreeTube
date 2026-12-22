@@ -195,12 +195,14 @@
         @timestamp-event="changeTimestamp"
       />
     </div>
+    <!-- The playlist has to stay mounted to keep its shuffle, loop and reverse state between videos -->
     <div
-      v-if="(isFamilyFriendly || !showFamilyFriendlyOnly)"
+      v-if="watchingPlaylist || !isHiddenByFamilyFriendlyOnly"
+      v-show="!isHiddenByFamilyFriendlyOnly"
       class="sidebarArea"
     >
       <watch-video-live-chat
-        v-if="!isLoading && !thumbnailOnly && !hideLiveChat && (isLive || isUpcoming)"
+        v-if="!isLoading && !isHiddenByFamilyFriendlyOnly && !thumbnailOnly && !hideLiveChat && (isLive || isUpcoming)"
         :live-chat="liveChat"
         :video-id="videoId"
         :channel-id="channelId"
@@ -221,7 +223,7 @@
         @pause-player="pausePlayer"
       />
       <watch-video-recommendations
-        v-if="!isLoading && !thumbnailOnly && !hideRecommendedVideos"
+        v-if="!isLoading && !isHiddenByFamilyFriendlyOnly && !thumbnailOnly && !hideRecommendedVideos"
         :data="recommendedVideos"
         class="watchVideoSideBar watchVideoRecommendations"
         :class="{
