@@ -15,7 +15,7 @@ Renderer state lives in a Vuex store; anything that must survive a restart is al
 | `playlists.js` | User playlists. | `playlists` DB |
 | `search-history.js` | Past searches. | `search-history` DB |
 | `invidious.js` | The current Invidious instance, its authorization, and the instance list. | No (the default instance is a setting) |
-| `player.js` | Transient player state. | Not persisted |
+| `player.js` | The shaka-player UI locales loaded so far. | Not persisted |
 | `utils.js` | Cross-cutting UI state: prompts, side nav, search filters, popular / trending / DeArrow caches, external player lists. | No |
 
 To add a setting, follow the comment block at the top of `settings.js`. It explains when the auto-generated `state` path is enough and when a setting needs side effects or `customState`.
@@ -47,9 +47,13 @@ A new DB action that changes data needs a matching sync event, or other windows 
 The subscription list is in `profiles`; the fetched feeds are in `subscription-cache`. The feed tabs (`components/SubscriptionsVideos.vue`, `SubscriptionsLive.vue`, `SubscriptionsShorts.vue`, `SubscriptionPosts/`) each:
 
 1. Read the cached feed for the active profile's channels.
-2. Decide whether to fetch from remote (on first open per window, on the refresh button, or when the cache is missing or stale).
-3. Fetch per channel via the Local API, Invidious, or RSS (`parseYouTubeRSSFeed` in `helpers/subscriptions.js`), then write results back to the cache.
+2. Decide what to fetch from remote: every channel on the refresh button, and with automatic fetching on, every channel on the first open per window and otherwise only the channels without a cache entry. The cached part of the feed shows either way. Nothing checks the age of the cache.
+3. Fetch per channel (videos, live and posts via the Local API or Invidious, videos and live optionally via RSS, shorts always via RSS; `parseYouTubeRSSFeed` in `helpers/subscriptions.js` parses it), then write results back to the cache.
 
-`helpers/subscriptions.js` (`updateVideoListAfterProcessing`) applies the shared filtering and sorting.
+`helpers/subscriptions.js` (`updateVideoListAfterProcessing`) applies the shared filtering and sorting to videos, live and shorts. The posts tab sorts its own list.
 
-A remote fetch over a feed that is already on screen runs in the background (`isRefreshing` in each tab, the spinning icon in `FtRefreshWidget`): the current list stays up, and the new results replace it in one step when every channel has answered. A channel whose fetch returns nothing usable (`videos` of `null`, e.g. a 403 on its RSS feed) keeps its cached entries in the new list, and error channels are swapped in at the end rather than cleared up front. `FtElementList` keys cards by item and occurrence, not by position, so new items slot in above existing cards and the rest move rather than remount. `FtListVideo` re-parses its data when a kept card receives a new object, which is how a stream that has ended loses its LIVE badge on the next refresh.
+A remote fetch over a feed that is already on screen runs in the background (`isRefreshing` in each tab, the spinning icon in `FtRefreshWidget`): the current list stays up, and the new results replace it in one step when every channel has answered. A failed fetch returns `null` instead of a list (an HTTP error, no network, a response that isn't a feed), and that channel keeps its cached entries. Only a channel that really has nothing returns `[]`, which overwrites its cache. Mixing the two up wipes feeds. Error channels are swapped in at the end rather than cleared up front. `FtElementList` keys cards by item and occurrence, not by position, so new items slot in above existing cards and the rest move rather than remount. `FtListVideo` re-parses its data when a kept card receives a new object, which is how a stream that has ended loses its LIVE badge on the next refresh.
+
+Each load takes a number from `currentRun`, which also goes up when the set of active channels changes (another profile, an unsubscribe). A load that is no longer the newest still writes what it fetched to the cache, but leaves the loading state, error channels and refresh time alone.
+
+`grabAllProfiles` returns `false` when the saved profiles can't be read. `App.vue` then shows an error with a reload button instead of the app, because only the empty placeholder profile exists at that point and subscribing or importing would overwrite the real one.

@@ -5,18 +5,23 @@ description: How to verify a change in this repo - lint, the Vitest suite, compi
 
 # Verifying changes in FreeTube
 
-Verification is the gates below (lint, unit tests, compiling every webpack target), then running the app through the path the change touches. Unit tests cover helpers, store modules, datastores, API normalizers and parsers ([`docs/testing.md`](../../../docs/testing.md)); they don't cover the main process or live YouTube responses.
+Verification is the gates below (lint, unit tests, compiling every webpack target), then running the app through the path the change touches. Unit tests cover helpers, store modules, datastores, API normalizers and parsers ([`docs/testing.md`](../../../docs/testing.md)); of the main process they cover only the parts that run without Electron, and they never use live YouTube responses.
 
 ## 1. Gates (always)
 
 ```bash
-pnpm run lint                   # ESLint + Stylelint; must pass
-pnpm test                       # Vitest; must pass (a bug fix adds a test that fails without it)
-pnpm run pack                   # compiles main, preload, renderer, botGuard; catches broken imports
-pnpm run pack:web               # compiles the web build; catches Electron-only code leaking into it
-pnpm run lint-all               # also lints locale YAML/JSON; run when static/locales/ changed
-pnpm run checkforbadtemplates   # when a template references a new or renamed component
+pnpm run gate                   # all of the below, in this order; must pass
 ```
+
+| Step | Does |
+|---|---|
+| `pnpm run check` | `lint-all` (ESLint, Stylelint, JSON, YAML) and `test` (Vitest) at once; a bug fix adds a test that fails without it |
+| `pnpm run pack` | Compiles main, preload, renderer, botGuard; catches broken imports |
+| `pnpm run pack:web` | Compiles the web build; catches Electron-only code leaking into it |
+
+`pack` and `pack:web` both write to `dist/`, so don't run them at the same time.
+
+After an upstream sync brings in translations, `pnpm run checkforbadtemplates` lists the ones whose `{placeholders}` differ from `en-US.yaml` (also written to `locale-errors.json`, gitignored). It always exits 0, so read its output.
 
 ## 2. Run the app
 

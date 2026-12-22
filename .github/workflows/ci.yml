@@ -1,10 +1,10 @@
 ---
 # The fork's gate, on the self-hosted runner (arm64 Linux, the same box as
-# the maintainer's other projects). It runs the same four commands the root
-# CLAUDE.md names as the gate before a commit lands on main:
+# the maintainer's other projects). It runs the steps of `pnpm run gate`,
+# which the root CLAUDE.md names as the gate before a commit lands on main:
 #
-#   pnpm run lint      ESLint + Stylelint
-#   pnpm test          Vitest unit tests
+#   pnpm run check     lint-all (ESLint, Stylelint, JSON, YAML) and the Vitest
+#                      unit tests, all at once
 #   pnpm run pack      every Electron webpack target
 #   pnpm run pack:web  the browser build
 #
@@ -57,11 +57,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm run lint
-
-      - name: Unit tests
-        run: pnpm test
+      - name: Lint and unit tests
+        run: pnpm run check
 
       - name: Pack Electron targets
         run: pnpm run pack

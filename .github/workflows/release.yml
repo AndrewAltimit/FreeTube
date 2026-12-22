@@ -6,7 +6,7 @@
 # SHA256SUMS file to that tag's GitHub release (creating the release when the
 # tag has none).
 #
-#   verify          self-hosted     the CI gate (lint, test, pack:web) + tag/version check
+#   verify          self-hosted     the CI gate (check, pack:web) + tag/version check
 #   build-linux     self-hosted     linux-x64, linux-arm64
 #   build-windows   windows-latest  win-x64, win-arm64
 #   build-macos     macos-15-intel  mac-x64 and mac-arm64, in one job
@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build, e.g. v0.26.0. A build-only dry run (publish unchecked) also takes a branch or commit.'
+        description: 'Tag to build, e.g. v1.2.3. A build-only dry run (publish unchecked) also takes a branch or commit.'
         required: true
         type: string
       publish:
@@ -44,7 +44,8 @@ on:
         default: false
         type: boolean
 
-# One release at a time, and never cancel one midway through uploading.
+# One run at a time per tag, and never cancel one midway through uploading.
+# Runs for different tags can overlap.
 concurrency:
   group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -102,11 +103,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm run lint
-
-      - name: Unit tests
-        run: pnpm test
+      - name: Lint and unit tests
+        run: pnpm run check
 
       - name: Pack web build
         run: pnpm run pack:web

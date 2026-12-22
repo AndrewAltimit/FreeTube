@@ -1,7 +1,7 @@
 // Global test setup, loaded before every test file (see vitest.config.mjs).
 //
 // Keep this minimal: anything a single area needs belongs in that area's
-// test files or in tests/helpers/.
+// test files or in a helpers/ directory beside them.
 
 import { afterEach, vi } from 'vitest'
 

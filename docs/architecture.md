@@ -21,7 +21,7 @@ Channel names live in `IpcChannels` in `src/constants.js`. A call from the rende
 3. A wrapper in `src/preload/interface.js` that calls `ipcRenderer.invoke` / `send`, or registers an `ipcRenderer.on` listener for main-to-renderer events.
 4. The call site, through `window.ftElectron`, guarded by `process.env.IS_ELECTRON`.
 
-Main-to-renderer events (`SYNC_*`, `OPEN_URL`, `CHANGE_VIEW`, `NATIVE_THEME_UPDATE`) are registered as listeners in the preload interface and wired up in `src/renderer/App.vue` / the store.
+Main-to-renderer events (`SYNC_*`, `OPEN_URL`, `CHANGE_VIEW`, `NATIVE_THEME_UPDATE`, `UPDATE_SEARCH_INPUT_TEXT`, `OPEN_IN_EXTERNAL_PLAYER_RESULT`, `INSTALL_UPDATE_PROGRESS`) are registered as listeners in the preload interface and wired up in `src/renderer/App.vue` / the store.
 
 ## Build targets and flags
 
@@ -60,7 +60,13 @@ The user picks a backend and can turn on a fallback to the other. Views call int
 
 Playback runs on `shaka-player`. SABR manifests and segment-index parsing live in `src/renderer/helpers/player/`; SponsorBlock in `helpers/sponsorblock.js`.
 
-Mid-playback, the SABR server can ask for a new player response (a `RELOAD_PLAYER_RESPONSE` part, a rejected PO token, or a retry loop the scheme plugin detects). `SabrSchemePlugin.js` first refreshes the stream in place. It calls the `sabrRefresh` callback the player gets from `refreshSabrData` in `views/Watch/Watch.js`, which fetches a new player response, carrying the server's reload token, through `getLocalVideoInfo`. It then swaps the streaming URL, PO token and ustreamer config into the running stream and resends the segment request. Concurrent requests share one refresh, and playback continues from shaka's buffer. Only when the refresh isn't possible does the player emit `player-reload-requested` and the Watch view reload in full: no data, the manifest's formats changed, or the same request needs a second refresh. Refreshes and full reloads share one rate limit (`registerSabrReload` in `helpers/player/utils.js`).
+Mid-playback, the SABR server can ask for a new player response (a `RELOAD_PLAYER_RESPONSE` part, a rejected PO token, or a retry loop the scheme plugin detects). `SabrSchemePlugin.js` first refreshes the stream in place. It calls the `sabrRefresh` callback the player gets from `refreshSabrData` in `views/Watch/Watch.js`, which fetches a new player response, carrying the server's reload token, through `getLocalVideoInfo`. It then swaps the streaming URL, PO token and ustreamer config into the running stream and resends the segment request. Concurrent requests share one refresh, and playback continues from shaka's buffer. Only when the refresh isn't possible does the player emit `player-reload-requested` and the Watch view reload in full: no data, the manifest's formats changed, or the same request needs a second refresh. Refreshes and full reloads share one rate limit (`registerSabrReload` in `helpers/player/utils.js`). The exception is a refresh for a stream stalled on "attestation pending" (YouTube hasn't accepted the PO token): it skips that limit, and `SabrSchemePlugin.js` caps those per stream with `MAX_ATTESTATION_REFRESHES`.
+
+### Picture-in-picture
+
+The floating player is Chromium's native picture-in-picture window, not a `BrowserWindow`, so the app can't style it or handle its input. What it can do is switch Chromium features, in `src/main/chromiumFeatures.js`. `PictureInPictureMuteControl` is off there because Electron 42 to 45 leave that mute button on top of the window's top left corner, where it blocks resizing (electron/electron#56006, fixed in Electron 46).
+
+`pnpm run e2e:pip` (`_scripts/e2e/pip-corners.mjs`, Windows only) drags all four corners with the real mouse pointer and reports which ones resize the window. After an Electron upgrade, `pnpm run e2e:pip -- --stock` tells whether the feature switch is still needed.
 
 ### Live streams
 

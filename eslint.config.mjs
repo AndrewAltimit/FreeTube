@@ -280,7 +280,7 @@ export default defineConfig([
       }],
 
       'no-unused-vars': 'warn',
-      'no-undef': 'warn',
+      'no-undef': 'error',
       'object-shorthand': 'off',
       'vue/multi-word-component-names': 'off',
 
@@ -300,6 +300,7 @@ export default defineConfig([
       'unicorn/prefer-date-now': 'error',
       'unicorn/prefer-array-index-of': 'error',
       '@intlify/vue-i18n/no-dynamic-keys': 'error',
+      '@intlify/vue-i18n/no-missing-keys': 'error',
       '@intlify/vue-i18n/no-duplicate-keys-in-locale': 'error',
 
       '@intlify/vue-i18n/no-raw-text': ['error', {
@@ -384,6 +385,15 @@ export default defineConfig([
         localeDir: `./static/locales/{${activeLocales.join(',')}}.yaml`,
         messageSyntaxVersion: '^11.0.0',
       },
+    },
+  },
+  {
+    // Upstream's translations contain sections nobody has translated yet (`About:` with nothing under it)
+    files: ['static/locales/*.yaml'],
+    ignores: ['static/locales/en-US.yaml'],
+
+    rules: {
+      'yml/no-empty-mapping-value': 'off',
     },
   },
   {

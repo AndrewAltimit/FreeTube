@@ -14,7 +14,8 @@ From `eslint.config.mjs`:
 
 - `@intlify/vue-i18n/no-raw-text`: no literal user-visible text in templates, including `title` and `aria-*` attributes.
 - `@intlify/vue-i18n/no-dynamic-keys`: keys must be static strings, so they can be checked against the locale file.
-- `@intlify/vue-i18n/no-duplicate-keys-in-locale`.
+- `@intlify/vue-i18n/no-missing-keys`: every key used in code exists in the locale files.
+- `pnpm run lint-yml` (part of `lint-all`) lints the locale YAML. A duplicate key is a YAML parse error there. Empty values are allowed in translations, where they mean "not translated yet", but not in `en-US.yaml`.
 
 ## Fork-only strings
 
