@@ -217,7 +217,7 @@ function filterHistory() {
   }
 
   activeData.value = filteredQuery.length < searchDataLimit.value ? filteredQuery : filteredQuery.slice(0, searchDataLimit.value)
-  showLoadMoreButton.value = activeData.value.length > searchDataLimit.value
+  showLoadMoreButton.value = filteredQuery.length > searchDataLimit.value
 }
 
 const filterHistoryAsync = debounce(filterHistory, 500)

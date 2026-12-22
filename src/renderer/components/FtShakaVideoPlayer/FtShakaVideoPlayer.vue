@@ -1533,18 +1533,18 @@ async function setLegacyQuality(playbackPosition = null, previousQuality = undef
   const isPortrait = legacyFormats[0].height > legacyFormats[0].width
 
   let matches = legacyFormats.filter(variant => {
-    return previousQuality === isPortrait ? variant.width : variant.height
+    return previousQuality === (isPortrait ? variant.width : variant.height)
   })
 
   if (matches.length === 0) {
     matches = legacyFormats.filter(variant => {
-      return previousQuality > isPortrait ? variant.width : variant.height
+      return previousQuality > (isPortrait ? variant.width : variant.height)
     })
 
     if (matches.length > 0) {
       matches.sort((a, b) => b.bitrate - a.bitrate)
     } else {
-      matches = legacyFormats.sort((a, b) => a.bitrate - b.bitrate)
+      matches = legacyFormats.toSorted((a, b) => a.bitrate - b.bitrate)
     }
   }
 

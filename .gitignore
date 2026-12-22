@@ -31,5 +31,8 @@ lefthook-local.yml
 
 locale-errors.json
 
+# Checkouts Claude Code makes for subagents
+.claude/worktrees/
+
 # NeDB files a test run could create in the repo root
 /*.db

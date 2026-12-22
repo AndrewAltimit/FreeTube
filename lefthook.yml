@@ -6,8 +6,8 @@ pre-commit:
     eslint:
       # Only runs when any file with filename
       # matching the glob is being committed
-      glob: "*.{js,vue}"
-      run: pnpm exec eslint --no-color {staged_files}
+      glob: "*.{js,cjs,mjs,vue}"
+      run: pnpm exec eslint --no-color --no-warn-ignored {staged_files}
       skip:
         - rebase
     stylelint:

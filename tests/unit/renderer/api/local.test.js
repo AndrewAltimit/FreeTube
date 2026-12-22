@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Misc, Parser, YTNodes } from 'youtubei.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Innertube, Misc, Parser, Player, Session, YTNodes } from 'youtubei.js'
 
 import {
   CHANNEL_ID,
@@ -333,6 +333,21 @@ describe('parseLockupView (via parseLocalListVideo / parseLocalListPlaylist)', (
     expect(video.authorId).toBe('UCx')
   })
 
+  it.each([
+    ['No views', { viewCount: 0 }],
+    ['No watching', { viewCount: 0 }],
+    ['2 hours ago', { viewCount: null, published: NOW - 2 * 3600000 }],
+    ['Streamed 3 days ago', { viewCount: null, published: NOW - 3 * DAY }],
+  ])('does not use "%s" as the author', (text, expected) => {
+    const video = local.parseLocalListVideo(parse(lockupVideo({ rows: [[{ text }]] })), 'UCx', 'Fallback')
+    expect(video).toMatchObject({ author: 'Fallback', ...expected })
+  })
+
+  it('parses "No views" next to the publish time as 0', () => {
+    const video = local.parseLocalListVideo(parse(lockupVideo({ rows: [[{ text: 'C' }], [{ text: 'No views' }, { text: '1 minute ago' }]] })))
+    expect(video).toMatchObject({ author: 'C', viewCount: 0, published: NOW - 60000 })
+  })
+
   it('flags music and filters members-only lockups', () => {
     const music = local.parseLocalListVideo(parse(lockupVideo({ rows: [[{ text: 'C' }]], bottomBadges: [{ text: '3:00', icon: 'MUSIC' }] })))
     expect(music.isMusic).toBe(true)
@@ -395,6 +410,24 @@ describe('shorts', () => {
     const shorts = local.parseLocalChannelShorts([parse(shortsLockupViewModel()), parse(shortsLockupViewModel({ views: null }))], 'UCx', 'X')
     expect(shorts[0]).toMatchObject({ videoId: 'short000002', title: 'Lockup short', viewCount: 35000, author: 'X', authorId: 'UCx' })
     expect(shorts[1].viewCount).toBeNull()
+  })
+})
+
+describe('view counts without a number', () => {
+  it.each([
+    ['No views', 0],
+    ['no views', 0],
+    ['Views hidden', null],
+  ])('"%s" -> %s', (views, expected) => {
+    expect(local.parseShort(parse(reelItemRenderer({ views }))).viewCount).toBe(expected)
+    expect(local.parseShort(parse(shortsLockupViewModel({ views }))).viewCount).toBe(expected)
+    expect(local.parseLocalListVideo(parse(gridVideoRenderer({ views }))).viewCount).toBe(expected)
+    expect(local.parseLocalPlaylistVideos([parse(reelItemRenderer({ views }))])[0].viewCount).toBe(expected)
+  })
+
+  it('parses "No views" of playlist videos as 0', () => {
+    const info = { runs: [{ text: 'No views' }, { text: ' • ' }, { text: '1 hour ago' }] }
+    expect(local.parseLocalPlaylistVideos([parse(playlistVideoRenderer({ info }))])[0].viewCount).toBe(0)
   })
 })
 
@@ -828,6 +861,21 @@ describe('parseLocalWatchNextVideo', () => {
       liveNow: false,
     })
   })
+
+  it('parses "No views" of CompactVideo recommendations as 0', () => {
+    const video = local.parseLocalWatchNextVideo(parse({
+      compactVideoRenderer: {
+        videoId: 'compact0001',
+        title: simple('Compact'),
+        longBylineText: runs('Uploader', browseEndpoint('UCup')),
+        shortBylineText: runs('Uploader', browseEndpoint('UCup')),
+        viewCountText: simple('No views'),
+        lengthText: simple('10:00'),
+        thumbnailOverlays: [],
+      },
+    }))
+    expect(video.viewCount).toBe(0)
+  })
 })
 
 describe('mapLocalLegacyFormat', () => {
@@ -907,5 +955,90 @@ describe('canUseEmbeddedPlayerResponse', () => {
     expect(local.canUseEmbeddedPlayerResponse({
       streamingData: { serverAbrStreamingUrl: 'https://rr1---sn-abc.googlevideo.com/videoplayback?sabr=1' },
     })).toBe(true)
+  })
+})
+
+describe('getLocalChannelId', () => {
+  const POST_ID = 'UgkxMpGt1SVlHwA1afwqDr2DZLn-hmJJQqKo'
+
+  function mockPostUrl(params) {
+    vi.spyOn(Session, 'create').mockResolvedValue({})
+    vi.spyOn(Innertube.prototype, 'resolveURL').mockResolvedValue({
+      metadata: { page_type: 'WEB_PAGE_TYPE_POST' },
+      payload: { browseId: 'FEpost_detail', params: btoa(params) },
+    })
+  }
+
+  // protobuf strings are preceded by a tag and their length as a byte
+  const field = (tag, value) => tag + String.fromCharCode(value.length) + value
+
+  it.each([
+    ['UCfMJ2MchTSW2kWaT0kK94Yw'],
+    ['UC_x5XG1OV2P6uZZ5FSM9Ttw'],
+    ['UCabc_def-ghi_jkl-mno_p-'],
+  ])('reads %s from the post params', async (channelId) => {
+    mockPostUrl(`${field('\xc2\x01', POST_ID)}${field('Z', channelId)}`)
+    expect(await local.getLocalChannelId('https://www.youtube.com/post/x')).toBe(channelId)
+  })
+
+  it('ignores a channel ID lookalike in the post ID and fields after the channel ID', async () => {
+    const channelId = 'UC_x5XG1OV2P6uZZ5FSM9Ttw'
+    const postId = `UgkxUC${'a'.repeat(30)}`
+    mockPostUrl(`${field('Z', postId)}${field('Z', channelId)}${field('b', 'x')}`)
+    expect(await local.getLocalChannelId('https://www.youtube.com/post/x')).toBe(channelId)
+  })
+
+  it('returns null when the params contain no channel ID', async () => {
+    mockPostUrl(field('Z', POST_ID))
+    expect(await local.getLocalChannelId('https://www.youtube.com/post/x')).toBeNull()
+  })
+})
+
+describe('getLocalVideoInfo', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    sessionStorage.clear()
+  })
+
+  it('waits for the ads of a /get_watch response', async () => {
+    const GET_WATCH_DURATION = 4000
+    const page = `<script>ytcfg.set(${JSON.stringify({
+      INNERTUBE_CONTEXT: { client: { clientName: 'WEB', clientVersion: '2.20260101.00.00' } },
+      INNERTUBE_API_KEY: 'key',
+      INNERTUBE_API_VERSION: 'v1',
+      PLAYER_JS_URL: '/s/player/abcdef12/player_es6.vflset/en_US/base.js',
+    })});</script><script>window.ytAtN({"R": "x"})</script>`
+    const adSlot = (renderer) => ({
+      adSlotRenderer: {
+        adSlotMetadata: { triggerEvent: 'SLOT_TRIGGER_EVENT_BEFORE_CONTENT' },
+        fulfillmentContent: { fulfilledLayout: { playerBytesAdLayoutRenderer: { renderingContent: { instreamVideoAdRenderer: renderer } } } },
+      },
+    })
+
+    vi.spyOn(Player, 'create').mockResolvedValue(new Player('abcdef12', 1))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(async (input) => {
+      const url = input.url ?? String(input)
+      if (!url.includes('/youtubei/v1/get_watch')) {
+        // no ytInitialData in the page, so both responses come from /get_watch
+        return new Response(page)
+      }
+
+      vi.setSystemTime(NOW + GET_WATCH_DURATION)
+      return new Response(JSON.stringify([
+        {
+          responseType: 'STREAMING_WATCH_RESPONSE_TYPE_PLAYER_RESPONSE',
+          playerResponse: {
+            playabilityStatus: { status: 'OK' },
+            videoDetails: { videoId: 'aaaaaaaaaaa' },
+            adSlots: [adSlot({ skipOffsetMilliseconds: 5000 }), adSlot({ playerVars: 'a=b&length_seconds=6.5' })],
+          },
+        },
+        { responseType: 'STREAMING_WATCH_RESPONSE_TYPE_WATCH_NEXT_RESPONSE', watchNextResponse: {} },
+      ]))
+    }))
+
+    const { adEndTimeUnixMs } = await local.getLocalVideoInfo('aaaaaaaaaaa')
+    expect(adEndTimeUnixMs).toBe(NOW + GET_WATCH_DURATION + 11500)
   })
 })

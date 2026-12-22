@@ -50,6 +50,7 @@ const IpcChannels = {
 
   OPEN_IN_EXTERNAL_PLAYER: 'open-in-external-player',
   OPEN_IN_EXTERNAL_PLAYER_RESULT: 'open-in-external-player-result',
+  OPEN_IN_EXTERNAL_PLAYER_ERROR: 'open-in-external-player-error',
 
   GET_UPDATE_INSTALL_KIND: 'get-update-install-kind',
   INSTALL_UPDATE: 'install-update',
@@ -115,6 +116,8 @@ const SyncEvents = {
   HISTORY: {
     UPDATE_WATCH_PROGRESS: 20,
     UPDATE_PLAYLIST: 21,
+    UNSET_PLAYLIST_FOR_VIDEOS: 22,
+    UNSET_PLAYLISTS: 23,
   },
 
   PROFILES: {
@@ -127,6 +130,7 @@ const SyncEvents = {
     UPSERT_VIDEOS: 21,
     DELETE_VIDEO: 22,
     DELETE_VIDEOS: 23,
+    DELETE_ALL_VIDEOS: 24,
   },
 
   SUBSCRIPTION_CACHE: {

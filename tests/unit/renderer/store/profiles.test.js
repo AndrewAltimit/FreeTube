@@ -100,7 +100,7 @@ describe('profiles store module', () => {
       DBProfileHandlers.find.mockResolvedValue([])
       const store = buildStore()
 
-      await store.dispatch('grabAllProfiles', 'Translated All Channels')
+      expect(await store.dispatch('grabAllProfiles', 'Translated All Channels')).toBe(true)
 
       const expected = {
         _id: MAIN_PROFILE_ID,
@@ -144,7 +144,7 @@ describe('profiles store module', () => {
       DBProfileHandlers.find.mockResolvedValue([mainProfile(), profile('p1', 'One')])
       const store = buildStore({ defaultProfile: 'p1' })
 
-      await store.dispatch('grabAllProfiles')
+      expect(await store.dispatch('grabAllProfiles')).toBe(true)
 
       expect(store.getters.getActiveProfile._id).toBe('p1')
     })
@@ -175,7 +175,7 @@ describe('profiles store module', () => {
       arrange()
       const store = buildStore()
 
-      await store.dispatch('grabAllProfiles', 'All')
+      expect(await store.dispatch('grabAllProfiles', 'All')).toBe(false)
 
       expect(ids(store.getters.getProfileList)).toEqual([MAIN_PROFILE_ID])
       expect(DBProfileHandlers.create).not.toHaveBeenCalled()
@@ -251,6 +251,28 @@ describe('profiles store module', () => {
       store.commit('removeProfileFromList', 'missing')
 
       expect(ids(store.getters.getProfileList)).toEqual([MAIN_PROFILE_ID, 'pa', 'pb'])
+    })
+  })
+
+  // The cross-window DELETE sync event can remove the profile that is active in this window
+  describe('removeProfileFromList and the active profile', () => {
+    it('falls back to the main profile when the active profile is removed', () => {
+      const store = buildStore({ profileList: [mainProfile(), profile('pa', 'Alpha')], activeProfile: 'pa' })
+
+      store.commit('removeProfileFromList', 'pa')
+
+      expect(store.getters.getActiveProfile._id).toBe(MAIN_PROFILE_ID)
+    })
+
+    it('keeps the active profile when another one is removed', () => {
+      const store = buildStore({
+        profileList: [mainProfile(), profile('pa', 'Alpha'), profile('pb', 'Beta')],
+        activeProfile: 'pa',
+      })
+
+      store.commit('removeProfileFromList', 'pb')
+
+      expect(store.getters.getActiveProfile._id).toBe('pa')
     })
   })
 

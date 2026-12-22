@@ -21,7 +21,7 @@
     :initial-data-limit="20"
     :last-refresh-timestamp="lastPostsRefreshTimestamp"
     :title="t('Global.Posts')"
-    @refresh="loadPostsForSubscriptionsFromRemote"
+    @refresh="loadPostsForSubscriptionsFromRemote()"
   />
 </template>
 
@@ -36,6 +36,7 @@ import store from '../../store/index'
 import { copyToClipboard, getRelativeTimeFromDate, showToast } from '../../helpers/utils.js'
 import { getLocalChannelCommunity } from '../../helpers/api/local.js'
 import { invidiousGetCommunityPosts } from '../../helpers/api/invidious.js'
+import { getChannelIdsKey } from '../../helpers/subscriptions'
 
 const { t } = useI18n()
 
@@ -49,8 +50,12 @@ const attemptedFetch = ref(false)
 const lastRemoteRefreshSuccessTimestamp = ref(null)
 
 let alreadyLoadedRemotely = false
-/** Collected during a remote load and shown once it finishes, so the error list does not flicker */
-let pendingErrorChannels = []
+/** Bumped when a remote load starts or the active channels change; only the newest run may touch the UI */
+let currentRun = 0
+/** Results of the last finished remote load by channel ID, the cache covers all other channels */
+let remoteResults = new Map()
+/** Channels that failed to load and have nothing cached, so they are not automatically fetched again and again */
+const failedChannelIds = new Set()
 
 /** @type {import('vue').ComputedRef<'local' | 'invidious'>} */
 const backendPreference = computed(() => store.getters.getBackendPreference)
@@ -76,7 +81,7 @@ const cacheEntriesForAllActiveProfileChannels = computed(() => {
   activeSubscriptionList.value.forEach((channel) => {
     const cacheEntry = postsCache[channel.id]
 
-    if (cacheEntry != null) {
+    if (cacheEntry?.posts != null) {
       entries.push(cacheEntry)
     }
   })
@@ -84,18 +89,7 @@ const cacheEntriesForAllActiveProfileChannels = computed(() => {
   return entries
 })
 
-const postCacheForAllActiveProfileChannelsPresent = computed(() => {
-  if (
-    cacheEntriesForAllActiveProfileChannels.value.length === 0 ||
-    cacheEntriesForAllActiveProfileChannels.value.length < activeSubscriptionList.value.length
-  ) {
-    return false
-  }
-
-  return cacheEntriesForAllActiveProfileChannels.value.every((cacheEntry) => {
-    return cacheEntry.posts != null
-  })
-})
+const activeChannelIdsKey = computed(() => getChannelIdsKey(activeSubscriptionList.value))
 
 const lastPostsRefreshTimestamp = computed(() => {
   // Cache is not ready when data is just loaded from remote
@@ -103,10 +97,7 @@ const lastPostsRefreshTimestamp = computed(() => {
     return getRelativeTimeFromDate(lastRemoteRefreshSuccessTimestamp.value, true)
   }
 
-  if (
-    !postCacheForAllActiveProfileChannelsPresent.value ||
-    cacheEntriesForAllActiveProfileChannels.value.length === 0
-  ) {
+  if (cacheEntriesForAllActiveProfileChannels.value.length === 0) {
     return ''
   }
 
@@ -120,16 +111,31 @@ const lastPostsRefreshTimestamp = computed(() => {
   return getRelativeTimeFromDate(minTimestamp.getTime(), true)
 })
 
-watch(activeSubscriptionList, () => {
+watch(activeChannelIdsKey, () => {
+  // A load that is still running is for the previous channels, it only updates the cache from here on
+  currentRun++
+  isRefreshing.value = false
+  store.commit('setShowProgressBar', false)
+  remoteResults = new Map()
+  errorChannels.value = []
   lastRemoteRefreshSuccessTimestamp.value = null
   isLoading.value = true
-  loadPostsFromCacheSometimes()
-}, { deep: true })
+
+  if (alreadyLoadedRemotely && !subscriptionCacheReady.value) {
+    // The interrupted first load did not wait for the cache, so its replacement doesn't either
+    loadPostsForSubscriptionsFromRemote()
+  } else {
+    loadPostsFromCacheSometimes()
+  }
+})
 
 if (!subscriptionCacheReady.value) {
   watch(subscriptionCacheReady, () => {
     if (!alreadyLoadedRemotely) {
       loadPostsFromCacheSometimes()
+    } else if (!isLoading.value) {
+      // The remote load finished first, fill in the channels it could not fetch
+      showPosts()
     }
   })
 }
@@ -156,25 +162,32 @@ function loadPostsFromRemoteFirstPerWindowSometimes() {
 }
 
 function loadPostsFromCacheSometimes() {
+  // Posts are not available through RSS
+  if (useRssFeeds.value) { return }
+
   // Can only load reliably when cache ready
   if (!subscriptionCacheReady.value) { return }
 
-  // This method is called on view visible
-  if (postCacheForAllActiveProfileChannelsPresent.value) {
-    loadPostsFromCacheForAllActiveProfileChannels()
+  // Channels without a cache entry must not hide the cached feed of the others
+  showPosts()
+
+  const postsCache = store.getters.getPostsCache
+  const missingChannels = activeSubscriptionList.value.filter((channel) => {
+    return postsCache[channel.id]?.posts == null
+  })
+
+  if (missingChannels.length === 0) { return }
+
+  if (!fetchSubscriptionsAutomatically.value) {
+    attemptedFetch.value = false
     return
   }
 
-  if (fetchSubscriptionsAutomatically.value) {
-    // `isLoading.value = false` is called inside `loadPostsForSubscriptionsFromRemote` when needed
-    loadPostsForSubscriptionsFromRemote()
-    return
-  }
+  const channelsToFetch = missingChannels.filter(channel => !failedChannelIds.has(channel.id))
 
-  // Auto fetch disabled, not enough cache for profile = show nothing
-  postList.value = []
-  attemptedFetch.value = false
-  isLoading.value = false
+  if (channelsToFetch.length > 0) {
+    loadPostsForSubscriptionsFromRemote(channelsToFetch)
+  }
 }
 
 /** @type {import('vue').ComputedRef<string[]>} */
@@ -182,9 +195,13 @@ const forbiddenTitles = computed(() => {
   return JSON.parse(store.getters.getForbiddenTitles.toLowerCase())
 })
 
-function loadPostsFromCacheForAllActiveProfileChannels() {
-  const postList_ = cacheEntriesForAllActiveProfileChannels.value.flatMap((cacheEntry) => {
-    return cacheEntry.posts
+/**
+ * Shows the results of the last remote load, with the cache filling in the channels it did not cover or could not fetch
+ */
+function showPosts() {
+  const postsCache = store.getters.getPostsCache
+  const postList_ = activeSubscriptionList.value.flatMap((channel) => {
+    return remoteResults.get(channel.id) ?? postsCache[channel.id]?.posts ?? []
   })
 
   postList_.sort((a, b) => {
@@ -195,14 +212,18 @@ function loadPostsFromCacheForAllActiveProfileChannels() {
   isLoading.value = false
 }
 
-async function loadPostsForSubscriptionsFromRemote() {
+/**
+ * @param channelsToLoadFromRemote only pass this to fetch a part of the active channels
+ */
+async function loadPostsForSubscriptionsFromRemote(channelsToLoadFromRemote = activeSubscriptionList.value) {
   if (activeSubscriptionList.value.length === 0) {
     isLoading.value = false
     postList.value = []
     return
   }
 
-  const channelsToLoadFromRemote = activeSubscriptionList.value
+  const run = ++currentRun
+  const isFullLoad = channelsToLoadFromRemote.length === activeSubscriptionList.value.length
   let channelCount = 0
   // Refreshing a feed that is already on screen keeps it there: the new results
   // replace it in one step and the keyed cards move instead of being redrawn
@@ -216,26 +237,37 @@ async function loadPostsForSubscriptionsFromRemote() {
   store.commit('setProgressBarPercentage', 0)
   attemptedFetch.value = true
 
-  pendingErrorChannels = []
+  const runErrorChannels = []
   const subscriptionUpdates = []
-  const postListFromRemote = []
+  const runResults = new Map()
+  const cacheWrites = []
 
   const processChannel = async (channel) => {
     let posts
     if (!process.env.SUPPORTS_LOCAL_API || backendPreference.value === 'invidious') {
-      posts = await getChannelPostsInvidious(channel)
+      posts = await getChannelPostsInvidious(channel, runErrorChannels)
     } else {
-      posts = await getChannelPostsLocal(channel)
+      posts = await getChannelPostsLocal(channel, runErrorChannels)
     }
 
     channelCount++
-    const percentageComplete = (channelCount / channelsToLoadFromRemote.length) * 100
-    store.commit('setProgressBarPercentage', percentageComplete)
+    if (run === currentRun) {
+      const percentageComplete = (channelCount / channelsToLoadFromRemote.length) * 100
+      store.commit('setProgressBarPercentage', percentageComplete)
+    }
 
-    store.dispatch('updateSubscriptionPostsCacheByChannel', {
+    // A channel that could not be fetched this time keeps its cached posts
+    if (posts == null) {
+      failedChannelIds.add(channel.id)
+      return
+    }
+
+    failedChannelIds.delete(channel.id)
+    runResults.set(channel.id, posts)
+    cacheWrites.push(store.dispatch('updateSubscriptionPostsCacheByChannel', {
       channelId: channel.id,
       posts
-    })
+    }))
 
     if (posts.length > 0) {
       const post = posts.find(post => post.authorId === channel.id)
@@ -257,9 +289,6 @@ async function loadPostsForSubscriptionsFromRemote() {
         }
       }
     }
-
-    posts = posts.filter(post => !forbiddenTitles.value.some(text => post.author.toLowerCase().includes(text)))
-    return posts
   }
 
   const CHUNK_SIZE = 80
@@ -271,30 +300,38 @@ async function loadPostsForSubscriptionsFromRemote() {
     }
 
     const chunk = channelsToLoadFromRemote.slice(i, i + CHUNK_SIZE)
-    const chunkResults = await Promise.all(chunk.map(processChannel))
-    postListFromRemote.push(...chunkResults.flat())
+    await Promise.all(chunk.map(processChannel))
   }
 
-  postListFromRemote.sort((a, b) => {
-    return b.publishedTime - a.publishedTime
-  })
+  store.dispatch('batchUpdateSubscriptionDetails', subscriptionUpdates)
 
-  errorChannels.value = pendingErrorChannels
-  postList.value = postListFromRemote
-  isLoading.value = false
+  // A newer load or another set of channels has taken over the UI
+  if (run !== currentRun) {
+    await Promise.all(cacheWrites)
+
+    // Without a newer load the feed on screen came from the cache, which this one has just updated
+    if (!isLoading.value && !isRefreshing.value) { showPosts() }
+    return
+  }
+
+  remoteResults = runResults
+  errorChannels.value = runErrorChannels
+  showPosts()
   isRefreshing.value = false
   store.commit('setShowProgressBar', false)
-  lastRemoteRefreshSuccessTimestamp.value = Date.now()
 
-  store.dispatch('batchUpdateSubscriptionDetails', subscriptionUpdates)
+  // A partial load leaves older cached feeds on screen and a failed one leaves all of them
+  if (isFullLoad && runResults.size > 0) {
+    lastRemoteRefreshSuccessTimestamp.value = Date.now()
+  }
 }
 
-async function getChannelPostsLocal(channel) {
+async function getChannelPostsLocal(channel, runErrorChannels) {
   try {
     const entries = await getLocalChannelCommunity(channel.id)
 
     if (entries === null) {
-      pendingErrorChannels.push(channel)
+      runErrorChannels.push(channel)
       return []
     }
 
@@ -308,14 +345,14 @@ async function getChannelPostsLocal(channel) {
 
     if (backendPreference.value === 'local' && backendFallback.value) {
       showToast(t('Falling back to Invidious API'))
-      return await getChannelPostsInvidious(channel)
+      return await getChannelPostsInvidious(channel, runErrorChannels)
     }
 
-    return []
+    return null
   }
 }
 
-async function getChannelPostsInvidious(channel) {
+async function getChannelPostsInvidious(channel, runErrorChannels) {
   try {
     const result = await invidiousGetCommunityPosts(channel.id)
 
@@ -329,9 +366,9 @@ async function getChannelPostsInvidious(channel) {
 
     if (process.env.SUPPORTS_LOCAL_API && backendPreference.value === 'invidious' && backendFallback.value) {
       showToast(t('Falling back to Local API'))
-      return await getChannelPostsLocal(channel)
+      return await getChannelPostsLocal(channel, runErrorChannels)
     } else {
-      return []
+      return null
     }
   }
 }

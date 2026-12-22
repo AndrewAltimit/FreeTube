@@ -4,7 +4,7 @@ The fork's GitHub Actions: the gate on every pull request and push to `main`, an
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | PRs, pushes to `main` | `lint`, `test`, `pack`, `pack:web` |
+| [`ci.yml`](../.github/workflows/ci.yml) | PRs, pushes to `main` | `check` (`lint-all` and `test`), `pack`, `pack:web` |
 | [`release.yml`](../.github/workflows/release.yml) | `v*` tag pushes, manual dispatch | Gate, six platform builds, one GitHub release |
 
 ## The runner
@@ -23,18 +23,24 @@ sudo apt install rpm libarchive-tools
 
 ## CI
 
-`ci.yml` runs the gate the root `CLAUDE.md` names: `pnpm run lint`, `pnpm test`, `pnpm run pack`, `pnpm run pack:web`. A new push to a pull request cancels that PR's previous run. Tags are not handled here; `release.yml` re-runs the gate itself, so a release does not queue a second identical run on the single runner.
+`ci.yml` runs the steps of `pnpm run gate`, the gate the root `CLAUDE.md` names:
+
+1. `pnpm run check`: ESLint, Stylelint, the JSON and YAML linters and the unit tests, all at once. pnpm prefixes each output line with the script it came from.
+2. `pnpm run pack`: every Electron target.
+3. `pnpm run pack:web`: the web build. It shares `dist/` with `pack`, so the two run one after the other.
+
+A new push to a pull request cancels that PR's previous run. Tags are not handled here; `release.yml` re-runs the gate itself, so a release does not queue a second identical run on the single runner.
 
 ## Releases
 
 ### Cutting a release
 
 ```bash
-git tag v0.26.0
-git push origin v0.26.0
+git tag v<version>
+git push origin v<version>
 ```
 
-The tag must start with `v` plus the `version` in `package.json`, optionally followed by a suffix (`v0.26.0-fork.1`); `verify` fails otherwise, so file names always match the tag. A tag containing `-` is published as a pre-release. Bump `package.json` in a commit on `main` before tagging a new version.
+The tag must start with `v` plus the `version` in `package.json`, optionally followed by a suffix (`v<version>-fork.1`); `verify` fails otherwise, so file names always match the tag. A tag containing `-` is published as a pre-release. Bump `package.json` in a commit on `main` before tagging a new version.
 
 A **dry run** builds everything without publishing: Actions > Release > Run workflow, give a tag, branch or commit, and leave *publish* unchecked. The packages are then downloadable as workflow artifacts for seven days.
 
@@ -42,7 +48,7 @@ A **dry run** builds everything without publishing: Actions > Release > Run work
 
 | Job | Runner | Builds |
 |---|---|---|
-| `verify` | self-hosted | Tag/version check, `lint`, `test`, `pack:web` |
+| `verify` | self-hosted | Tag/version check, `check`, `pack:web` |
 | `build-linux` | self-hosted (arm64) | `linux-x64`, `linux-arm64` |
 | `build-windows` | GitHub-hosted `windows-latest` | `win-x64`, `win-arm64` |
 | `build-macos` | GitHub-hosted `macos-15-intel` | `mac-x64` and `mac-arm64`, in one job |

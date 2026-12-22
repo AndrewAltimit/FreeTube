@@ -26,11 +26,17 @@ Available for Windows (10 and later), Mac (macOS 13 and later) & Linux thanks to
   - Requests that come back empty are retried with a growing delay instead of hundreds of times in a row.
   - A reload loads the video once, not twice in parallel.
 - **Protection against IP blocks.** Automatic reloads are capped at two per video in five minutes. Bursts of reloads don't recover playback and can get your IP blocked (HTTP 403).
+- **The floating player resizes from every corner.** A misplaced mute button in Electron blocked the top left one.
+- **Switching videos quickly plays the last one you picked,** instead of dropping the switch or mixing two videos up.
+- **Live chat works for Invidious users** who have the fallback on, and a Super Chat without text no longer stops it.
 
 ### Subscriptions and data
 - **"Hide upcoming premieres" works** on both the built-in extractor and Invidious; it never filtered anything before.
 - **The subscription feed cache is no longer wiped** when profiles fail to load, and feeds no longer come back empty after a restart.
-- **Deleting several playlists at once deletes all of them**, not just one.
+- **A failed refresh keeps the feed you had.** Refreshing offline or during a YouTube error used to replace every channel's cached feed with an empty one.
+- **One new channel no longer hides or refetches the whole feed,** and switching profile during a refresh no longer shows the wrong profile's videos.
+- **Importing no longer overwrites newer data:** watch history keeps the more recent entry, and profiles only merge when they are really the same one.
+- **Quitting from the menu clears cookies and caches** on Windows and Linux, the same as closing the window.
 - **Removing a profile that doesn't exist no longer deletes a different one.**
 - **Search history is ordered by last use**, as intended.
 
@@ -119,7 +125,7 @@ RedirectTube, doesn’t automatically open YouTube links in FreeTube (although t
 > [!NOTE]
 > These extensions do not work on Linux portable builds!
 >
-> If you have issues with the extension working with FreeTube, please create an issue in this repository instead of the extension repository.
+> This fork offers no support for using these extensions with it, and the problem may be specific to this fork, so please don't report it to the extension authors or to upstream FreeTube unless it also happens with an official FreeTube build.
 
 ## Download Links
 

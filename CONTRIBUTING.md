@@ -10,7 +10,7 @@ Upstream's contribution policy rejects AI-authored pull requests. This fork's wh
 
 ## No External Contributions
 
-This is a single-maintainer project. The workflow, CI (being rebuilt for a self-hosted runner) and review process are designed around agent authorship with human oversight. Pull requests from outside parties will be closed without review.
+This is a single-maintainer project. The workflow, CI and review process are designed around agent authorship with human oversight. Pull requests from outside parties will be closed without review.
 
 ## No Feature Requests or Support
 
@@ -30,4 +30,5 @@ For working on the code locally, upstream's [getting started guide](https://docs
 pnpm install
 pnpm run dev        # run the app in development mode
 pnpm run lint       # ESLint + Stylelint (lint-fix to auto-fix)
+pnpm run gate       # everything CI checks: linters, unit tests, compiling every target
 ```

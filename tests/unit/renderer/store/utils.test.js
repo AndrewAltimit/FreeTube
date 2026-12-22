@@ -128,6 +128,15 @@ describe('utils store module', () => {
       ])
     })
 
+    it('clears the stored nextPageRef once the last page was loaded', () => {
+      const store = buildStore()
+      store.commit('addToSessionSearchHistory', { query: 'q', searchSettings: filters(), data: [1], nextPageRef: 'r1' })
+
+      store.commit('addToSessionSearchHistory', { query: 'q', searchSettings: filters(), data: [1, 2], nextPageRef: null })
+
+      expect(store.getters.getSessionSearchHistory[0].nextPageRef).toBeNull()
+    })
+
     it('keeps the Invidious searchPage when there is no nextPageRef', () => {
       const store = buildStore()
       store.commit('addToSessionSearchHistory', { query: 'q', searchSettings: filters(), data: [], searchPage: 1 })

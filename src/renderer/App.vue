@@ -109,6 +109,21 @@
       v-if="showProgressBar"
     />
   </div>
+  <div
+    v-else-if="profilesFailedToLoad"
+    class="app"
+  >
+    <FtFlexBox
+      class="routerView"
+      role="alert"
+    >
+      <p>{{ t('Profile.Profiles could not be loaded') }}</p>
+      <FtButton
+        :label="t('Video.Reload Page')"
+        @click="reloadPage"
+      />
+    </FtFlexBox>
+  </div>
 </template>
 
 <script setup>
@@ -181,6 +196,11 @@ const landingPage = computed(() => '/' + store.getters.getLandingPage)
 const defaultInvidiousInstance = computed(() => store.getters.getDefaultInvidiousInstance)
 
 const dataReady = ref(false)
+const profilesFailedToLoad = ref(false)
+
+function reloadPage() {
+  window.location.reload()
+}
 
 onMounted(async () => {
   await store.dispatch('grabUserSettings')
@@ -198,7 +218,13 @@ onMounted(async () => {
     }
   })
 
-  store.dispatch('grabAllProfiles', t('Profile.All Channels')).then(() => {
+  store.dispatch('grabAllProfiles', t('Profile.All Channels')).then((profilesLoaded) => {
+    // Only the empty placeholder profile exists now, subscribing or importing would overwrite the saved profiles with it
+    if (!profilesLoaded) {
+      profilesFailedToLoad.value = true
+      return
+    }
+
     store.dispatch('grabHistory')
     store.dispatch('grabAllPlaylists')
     store.dispatch('grabAllSubscriptions')

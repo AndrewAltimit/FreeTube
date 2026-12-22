@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { settings } from '../datastores/handlers/base'
+import { spawnDetached } from './spawnDetached'
 import { isFreeTubeUrl } from './utils'
 import { IpcChannels, UnsupportedPlayerActions } from '../constants'
 
@@ -162,7 +162,7 @@ export async function handleOpenInExternalPlayer(event, payload) {
       }
 
       // If the player supports opening playlists but not indexes, send only the video URL if an index is specified
-      if (cmdArgs.playlistIndex == null && typeof payload.playlistIndex === 'number') {
+      if (hasValidVideoId && cmdArgs.playlistIndex == null && typeof payload.playlistIndex === 'number') {
         args.push(`${cmdArgs.videoUrl}https://youtube.com/watch?v=${payload.videoId}`)
       } else {
         args.push(`${cmdArgs.playlistUrl}https://youtube.com/playlist?list=${payload.playlistId}`)
@@ -178,20 +178,25 @@ export async function handleOpenInExternalPlayer(event, payload) {
     }
   }
 
+  /** @type {string} */
+  const externalPlayerExecutable = (await settings._findOne('externalPlayerExecutable'))?.value || ''
+
+  const executable = externalPlayerExecutable.length > 0 ? externalPlayerExecutable : cmdArgs.defaultExecutable
+
+  try {
+    await spawnDetached(executable, args)
+  } catch (error) {
+    console.error(`Could not start the external player ${externalPlayer}`, error)
+    event.reply(IpcChannels.OPEN_IN_EXTERNAL_PLAYER_ERROR, externalPlayer)
+    return
+  }
+
   event.reply(
     IpcChannels.OPEN_IN_EXTERNAL_PLAYER_RESULT,
     externalPlayer,
     unsupportedActions,
     hasValidPlaylistId
   )
-
-  /** @type {string} */
-  const externalPlayerExecutable = (await settings._findOne('externalPlayerExecutable'))?.value || ''
-
-  const executable = externalPlayerExecutable.length > 0 ? externalPlayerExecutable : cmdArgs.defaultExecutable
-
-  const child = spawn(executable, args, { detached: true, stdio: 'ignore' })
-  child.unref()
 }
 
 async function loadExternalPlayerData() {

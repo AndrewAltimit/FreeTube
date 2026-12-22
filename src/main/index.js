@@ -7,7 +7,6 @@ import {
   Tray, ClipboardItem,
 } from 'electron'
 import path from 'path'
-import cp from 'child_process'
 
 import {
   IpcChannels,
@@ -21,6 +20,7 @@ import {
   UI_SCALE,
 } from '../constants'
 import * as baseHandlers from '../datastores/handlers/base'
+import { buildDisableFeaturesValue } from './chromiumFeatures'
 import { extractExpiryTimestamp, ImageCache } from './ImageCache'
 import { constants as fsConstants, existsSync } from 'fs'
 import asyncFs from 'fs/promises'
@@ -32,7 +32,10 @@ import contextMenu from 'electron-context-menu'
 import packageDetails from '../../package.json'
 import { handleOpenInExternalPlayer } from './externalPlayer'
 import { generatePoToken } from './poTokenGenerator'
-import { isFreeTubeUrl } from './utils'
+import { createQuitCleanup } from './quitCleanup'
+import { spawnDetached } from './spawnDetached'
+import { THEME_BACKGROUNDS } from './themeBackgrounds'
+import { baseUrl, getLinkUrl, isFreeTubeUrl } from './utils'
 import { getInstallKind, installUpdate } from './updater'
 import { closeStartupSplash, findStartupUpdate, isStartupUpdateInProgress, runStartupUpdate } from './startupUpdate'
 
@@ -327,6 +330,11 @@ function runApp() {
   if (disableHardwareAcceleration) {
     app.commandLine.appendSwitch('disable-gpu')
   }
+
+  app.commandLine.appendSwitch(
+    'disable-features',
+    buildDisableFeaturesValue(app.commandLine.getSwitchValue('disable-features'))
+  )
 
   const PLAYER_CACHE_PATH = `${userDataPath}/player_cache`
 
@@ -982,51 +990,8 @@ function runApp() {
     const windowBackground = await baseHandlers.settings._findOne('baseTheme').then((setting) => {
       // Determine window color to be shown (shown most prominently during initial app load)
       // Uses the --bg-color for each corresponding theme
-      switch (setting?.value || DEFAULT_BASE_THEME) {
-        case 'dark':
-          return '#212121'
-        case 'light':
-          return '#f1f1f1'
-        case 'black':
-          return '#000000'
-        case 'dracula':
-          return '#282a36'
-        case 'catppuccin-mocha':
-          return '#1e1e2e'
-        case 'pastel-pink':
-          return '#ffd1dc'
-        case 'hot-pink':
-          return '#de1c85'
-        case 'nordic':
-          return '#2b2f3a'
-        case 'solarized-dark':
-          return '#002B36'
-        case 'solarized-light':
-          return '#fdf6e3'
-        case 'gruvbox-dark':
-          return '#282828'
-        case 'gruvbox-light':
-          return '#fbf1c7'
-        case 'catppuccin-frappe':
-          return '#303446'
-        case 'everforest-dark-hard':
-          return '#272e33'
-        case 'everforest-dark-medium':
-          return '#2d353b'
-        case 'everforest-dark-low':
-          return '#333c43'
-        case 'everforest-light-hard':
-          return '#fffbef'
-        case 'everforest-light-medium':
-          return '#fdf6e3'
-        case 'everforest-light-low':
-          return '#f3ead3'
-        case 'catppuccin-latte':
-          return '#eff1f5'
-        case 'system':
-        default:
-          return nativeTheme.shouldUseDarkColors ? '#212121' : '#f1f1f1'
-      }
+      return THEME_BACKGROUNDS[setting?.value || DEFAULT_BASE_THEME] ??
+        (nativeTheme.shouldUseDarkColors ? '#212121' : '#f1f1f1')
     }).catch((error) => {
       console.error(error)
       // Default to nativeTheme settings if nothing is found.
@@ -1050,6 +1015,8 @@ function runApp() {
       savedMaximized = maximized
       savedFullScreen = fullScreen
     }
+
+    quitCleanup.reset()
 
     const newWindow = new BrowserWindow({
       // It will be shown later when ready via `ready-to-show` event
@@ -1313,8 +1280,12 @@ function runApp() {
       // If it's an AppImage, things must be done the "hard way"
       // `app.relaunch` doesn't work because of FUSE limitations
       // Spawn a new process using the APPIMAGE env variable
-      const subprocess = cp.spawn(APPIMAGE, { detached: true, stdio: 'ignore' })
-      subprocess.unref()
+      // Clean up first, as the new process exits if this one still holds the single instance lock by then
+      quitCleanup.run()
+        .then(() => spawnDetached(APPIMAGE, []))
+        .catch(console.error)
+        .finally(() => app.quit())
+      return
     }
 
     app.quit()
@@ -1357,7 +1328,8 @@ function runApp() {
       return
     }
 
-    session.defaultSession.setProxy({})
+    // An empty config would mean no proxy at all, instead of the system's as when starting without one
+    session.defaultSession.setProxy({ mode: 'system' })
     proxyUrl = undefined
     session.defaultSession.closeAllConnections()
   })
@@ -1963,10 +1935,6 @@ function runApp() {
 
   // *********** //
   // Playlists
-  // ! NOTE: A lot of these actions are currently not used for anything
-  // As such, only the currently used actions have synchronization implemented
-  // The remaining should have it implemented only when playlists
-  // get fully implemented into the app
   ipcMain.handle(IpcChannels.DB_PLAYLISTS, async (event, { action, data }) => {
     if (!isFreeTubeUrl(event.senderFrame.url)) {
       return
@@ -2042,20 +2010,29 @@ function runApp() {
 
         case DBActions.PLAYLISTS.DELETE_ALL_VIDEOS:
           await baseHandlers.playlists.deleteAllVideosByPlaylistId(data)
-          // TODO: Syncing (implement only when it starts being used)
-          // syncOtherWindows(IpcChannels.SYNC_PLAYLISTS, event, { event: '_', data })
+          syncOtherWindows(
+            IpcChannels.SYNC_PLAYLISTS,
+            event,
+            { event: SyncEvents.PLAYLISTS.DELETE_ALL_VIDEOS, data }
+          )
           return null
 
         case DBActions.GENERAL.DELETE_MULTIPLE:
           await baseHandlers.playlists.deleteMultiple(data)
-          // TODO: Syncing (implement only when it starts being used)
-          // syncOtherWindows(IpcChannels.SYNC_PLAYLISTS, event, { event: '_', data })
+          syncOtherWindows(
+            IpcChannels.SYNC_PLAYLISTS,
+            event,
+            { event: SyncEvents.GENERAL.DELETE_MULTIPLE, data }
+          )
           return null
 
         case DBActions.GENERAL.DELETE_ALL:
           await baseHandlers.playlists.deleteAll()
-          // TODO: Syncing (implement only when it starts being used)
-          // syncOtherWindows(IpcChannels.SYNC_PLAYLISTS, event, { event: '_', data })
+          syncOtherWindows(
+            IpcChannels.SYNC_PLAYLISTS,
+            event,
+            { event: SyncEvents.GENERAL.DELETE_ALL }
+          )
           return null
 
         default:
@@ -2225,41 +2202,30 @@ function runApp() {
 
   // ************************************************* //
 
-  let resourcesCleanUpDone = false
+  const quitCleanup = createQuitCleanup(cleanUpResources, () => app.quit())
 
   app.on('window-all-closed', () => {
     // Clean up resources (datastores' compaction + Electron cache and storage data clearing)
     handleQuit()
   })
 
-  if (process.platform === 'darwin') {
-    // `window-all-closed` doesn't fire for Cmd+Q
-    // https://www.electronjs.org/docs/latest/api/app#event-window-all-closed
-    // This is also fired when `app.quit` called
-    // Not using `before-quit` since that one is fired before windows are closed
-    app.on('will-quit', e => {
-      // Let app quit when the cleanup is finished
-
-      if (resourcesCleanUpDone) { return }
-
-      e.preventDefault()
-      cleanUpResources().finally(() => {
-        // Quit AFTER the resources cleanup is finished
-        // Which calls the listener again, which is why we have the variable
-
-        app.quit()
-      })
-    })
-  }
+  // `window-all-closed` doesn't fire when `app.quit` is called (Quit menu item, Cmd+Q, relaunch, updater)
+  // https://www.electronjs.org/docs/latest/api/app#event-window-all-closed
+  // Not using `before-quit` since that one is fired before windows are closed
+  app.on('will-quit', quitCleanup.handleWillQuit)
 
   if (isTrayOnMinimizeSupported) {
     app.on('before-quit', () => {
-      if (tray) { tray.destroy() }
+      // Fired again when quitting after the cleanup
+      if (tray) {
+        tray.destroy()
+        tray = null
+      }
     })
   }
 
   function handleQuit() {
-    cleanUpResources().finally(() => {
+    quitCleanup.run().then(() => {
       mainWindow = null
       if (process.platform !== 'darwin') {
         app.quit()
@@ -2268,10 +2234,6 @@ function runApp() {
   }
 
   async function cleanUpResources() {
-    if (resourcesCleanUpDone) {
-      return
-    }
-
     await Promise.allSettled([
       baseHandlers.compactAllDatastores(),
       session.defaultSession.clearCache(),
@@ -2288,8 +2250,6 @@ function runApp() {
         ]
       })
     ])
-
-    resourcesCleanUpDone = true
   }
 
   // MacOS event
@@ -2353,27 +2313,6 @@ function runApp() {
   const url = getLinkUrl(process.argv)
   if (url) {
     startupUrl = url
-  }
-
-  function baseUrl(arg) {
-    let newArg = arg.replace('freetube://', '')
-    // add support for authority free url
-      .replace('freetube:', '')
-
-    // fix for Qt URL, like `freetube://https//www.youtube.com/watch?v=...`
-    // For details see https://github.com/FreeTubeApp/FreeTube/pull/3119
-    if (newArg.startsWith('https') && newArg.charAt(5) !== ':') {
-      newArg = 'https:' + newArg.substring(5)
-    }
-    return newArg
-  }
-
-  function getLinkUrl(argv) {
-    if (argv.length > 1) {
-      return baseUrl(argv[argv.length - 1])
-    } else {
-      return null
-    }
   }
 
   /*

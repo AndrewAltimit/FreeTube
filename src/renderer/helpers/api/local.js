@@ -742,6 +742,10 @@ export async function getLocalVideoInfo(id, { reloadPlaybackToken } = {}) {
         return response.responseType === 'STREAMING_WATCH_RESPONSE_TYPE_WATCH_NEXT_RESPONSE'
       }).watchNextResponse
     }
+
+    // fetchFunc only looks at /player responses
+    responseTime = Date.now()
+    totalAdTimeMilliseconds = extractTotalAdTimeMilliseconds(playerResponse.data)
   } else {
     if (htmlExtracts.playerResponse && !reloadPlaybackToken && canUseEmbeddedPlayerResponse(htmlExtracts.playerResponse)) {
       totalAdTimeMilliseconds = extractTotalAdTimeMilliseconds(htmlExtracts.playerResponse)
@@ -1062,7 +1066,8 @@ export async function getLocalChannelId(url, doLogError = false) {
         url = navigationEndpoint.payload.url
       } else if (navigationEndpoint.payload.browseId === 'FEpost_detail') {
         // convert base64 params to string and get the channelid
-        return atob(navigationEndpoint.payload.params).replaceAll(/[^\d\sA-Za-z-]/g, ' ').trim().split(' ').at(-1)
+        // it is the last ID in the protobuf, the control character with its length separates it from the post ID
+        return atob(navigationEndpoint.payload.params).match(/UC[\w-]{22}/g)?.at(-1) ?? null
       }
     }
   } catch (e) {
@@ -1535,7 +1540,7 @@ export function parseShort(short, channelId, channelName) {
       title: reelItem.title.text?.trim(),
       author: channelName,
       authorId: channelId,
-      viewCount: reelItem.views.isEmpty() ? null : parseLocalSubscriberCount(reelItem.views.text),
+      viewCount: reelItem.views.isEmpty() ? null : parseLocalViewCount(reelItem.views.text),
       lengthSeconds: ''
     }
   } else {
@@ -1548,7 +1553,7 @@ export function parseShort(short, channelId, channelName) {
       title: shortsLockupView.overlay_metadata.primary_text.text?.trim(),
       author: channelName,
       authorId: channelId,
-      viewCount: shortsLockupView.overlay_metadata.secondary_text ? parseLocalSubscriberCount(shortsLockupView.overlay_metadata.secondary_text.text) : null,
+      viewCount: parseLocalViewCount(shortsLockupView.overlay_metadata.secondary_text?.text),
       lengthSeconds: ''
     }
   }
@@ -1765,7 +1770,7 @@ function parsePlaylistVideo(video) {
       type: 'video',
       videoId: short.id,
       title: short.title.text?.trim(),
-      viewCount: parseLocalSubscriberCount(short.views.text),
+      viewCount: parseLocalViewCount(short.views.text),
       lengthSeconds: ''
     }
   } else if (video.type === 'ShortsLockupView') {
@@ -1810,16 +1815,7 @@ function parsePlaylistVideo(video) {
     /** @type {import('youtubei.js').YTNodes.PlaylistVideo} */
     const video_ = video
 
-    let viewCount = null
-
-    const viewsText = video_.video_info.runs?.find(run => isViewCountText(run.text))?.text
-
-    if (viewsText) {
-      const views = parseLocalSubscriberCount(viewsText)
-      if (!isNaN(views)) {
-        viewCount = views
-      }
-    }
+    const viewCount = parseLocalViewCount(video_.video_info.runs?.find(run => isViewCountText(run.text))?.text)
 
     let publishedText
     // normal videos have 3 text runs with the last one containing the published date
@@ -1929,7 +1925,7 @@ export function parseLocalListVideo(item, channelId, channelName) {
       author: video.author?.name ?? channelName,
       authorId: (video.author?.id != null && video.author.id !== 'N/A') ? video.author.id : channelId,
       collaborators: video.author == null ? [] : parseLocalCollaborators(video.author.collaborators),
-      viewCount: video.views.text == null ? null : extractNumberFromString(video.views.text),
+      viewCount: parseLocalViewCount(video.views.text),
       published,
       lengthSeconds: isLive ? '' : Utils.timeToSeconds(video.duration.text),
       isUpcoming: video.is_upcoming,
@@ -2015,6 +2011,7 @@ export function parseLocalListVideo(item, channelId, channelName) {
 
 const VIEWS_OR_WATCHING_REGEX = /\d+(?:\.\d+)?\s?(?:[bkm]|thousand|[bm]illion)?\s(?:views?|watching|waiting)/i
 const VIEWS_IN_NUMBER_ONLY = /^\d+(\.\d)?[bkm]?$/i
+const NO_VIEWS_REGEX = /^no (?:views|watching|waiting)$/i
 const PREMIERES_TIME_REGEX = /^(premieres|scheduled for) /i
 // Sometimes got `Streamed N (unit) ago`
 const PUBLISH_TIME_REGEX = /^(streamed\s)?\d+\s?\w+?\sago/i
@@ -2025,7 +2022,19 @@ const PUBLISH_TIME_REGEX = /^(streamed\s)?\d+\s?\w+?\sago/i
 function isViewCountText(text) {
   if (typeof text !== 'string') { return false }
 
-  return VIEWS_OR_WATCHING_REGEX.test(text) || VIEWS_IN_NUMBER_ONLY.test(text)
+  return VIEWS_OR_WATCHING_REGEX.test(text) || VIEWS_IN_NUMBER_ONLY.test(text) || NO_VIEWS_REGEX.test(text)
+}
+
+/**
+ * @param {string | undefined} text
+ * @returns {number | null} null when the text doesn't contain a view count
+ */
+function parseLocalViewCount(text) {
+  if (!text) { return null }
+  if (NO_VIEWS_REGEX.test(text)) { return 0 }
+
+  const views = parseLocalSubscriberCount(text)
+  return isNaN(views) ? null : views
 }
 
 /**
@@ -2163,11 +2172,7 @@ function parseLockupView(lockupView, channelId = undefined, channelName = undefi
           })?.text?.text
 
           if (foundText != null) {
-            const views = parseLocalSubscriberCount(foundText)
-
-            if (!isNaN(views)) {
-              viewCount = views
-            }
+            viewCount = parseLocalViewCount(foundText)
             break
           }
         }
@@ -2175,7 +2180,7 @@ function parseLockupView(lockupView, channelId = undefined, channelName = undefi
 
       const maybeAuthorText = lockupView.metadata.metadata?.metadata_rows[0].metadata_parts?.[0].text?.text
       let author = channelName
-      if (maybeAuthorText && !isViewCountText(maybeAuthorText) && !isPremieresTimeText(maybeAuthorText)) {
+      if (maybeAuthorText && !isViewCountText(maybeAuthorText) && !isPremieresTimeText(maybeAuthorText) && !isPublishTimeText(maybeAuthorText)) {
         author = maybeAuthorText
       }
 
@@ -2362,7 +2367,7 @@ export function parseLocalWatchNextVideo(video) {
       author: video.author.name,
       authorId: video.author.id,
       collaborators: parseLocalCollaborators(video.author.collaborators),
-      viewCount: video.view_count == null ? null : extractNumberFromString(video.view_count.text),
+      viewCount: parseLocalViewCount(video.view_count?.text),
       published,
       lengthSeconds: isNaN(video.duration.seconds) ? '' : video.duration.seconds,
       liveNow: video.is_live,

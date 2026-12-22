@@ -131,6 +131,7 @@ export function translateSponsorBlockCategory(category) {
     case 'outro':
       return i18n.global.t('Video.Sponsor Block category.outro')
     case 'recap':
+    case 'preview': // the name of the recap category in SponsorBlock's API
       return i18n.global.t('Video.Sponsor Block category.recap')
     case 'selfpromo':
       return i18n.global.t('Video.Sponsor Block category.self-promotion')

@@ -754,6 +754,7 @@ Profile:
   Profile Select: Profile Select
   Profile Filter: Profile Filter
   All Channels: All Channels
+  Profiles could not be loaded: Your profiles and subscriptions could not be loaded. Nothing has been changed. Reload the page or restart FreeTube to try again.
   Profile Manager: Profile Manager
   Create New Profile: Create New Profile
   Edit Profile: Edit Profile
@@ -955,6 +956,7 @@ Video:
     video: video
     playlist: playlist
     OpeningTemplate: Opening {videoOrPlaylist} in {externalPlayer}...
+    OpeningFailedTemplate: Could not start {externalPlayer}. Check that it is installed, or set its path in the external player settings.
     UnsupportedActionTemplate: '{externalPlayer} does not support: {action}'
     Unsupported Actions:
       starting video at offset: starting video at offset

@@ -4,12 +4,12 @@
 
 import { app, net, shell } from 'electron'
 import cp from 'child_process'
-import { createHash } from 'crypto'
-import { createWriteStream } from 'fs'
 import asyncFs from 'fs/promises'
 import path from 'path'
 import { promisify } from 'util'
 
+import { saveAndHash } from './saveAndHash'
+import { spawnDetached } from './spawnDetached'
 import {
   getReleaseApiUrl,
   isValidUpdateVersion,
@@ -170,35 +170,7 @@ async function download(url, filePath, onProgress, signal) {
   }
 
   const total = Number(response.headers.get('content-length')) || 0
-  const hash = createHash('sha256')
-  const file = createWriteStream(filePath)
-  let received = 0
-  let lastReported = 0
-
-  try {
-    const reader = response.body.getReader()
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) {
-        break
-      }
-
-      hash.update(value)
-      if (!file.write(value)) {
-        await new Promise(resolve => file.once('drain', resolve))
-      }
-
-      received += value.byteLength
-      if (total > 0 && received - lastReported >= total / 100) {
-        lastReported = received
-        onProgress(received / total)
-      }
-    }
-  } finally {
-    await new Promise((resolve, reject) => file.end(error => error ? reject(error) : resolve()))
-  }
-
-  return hash.digest('hex')
+  return await saveAndHash(response.body, filePath, total, onProgress, signal)
 }
 
 /**
@@ -211,8 +183,7 @@ async function install(kind, filePath) {
     case 'nsis': {
       // The same flags electron-updater uses: silent install over the existing one, then start the new version.
       // A per-machine install still shows the UAC prompt.
-      const installer = cp.spawn(filePath, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' })
-      installer.unref()
+      await spawnDetached(filePath, ['--updated', '/S', '--force-run'])
       // The installer closes a running FreeTube itself, quitting first just makes that quicker
       setTimeout(() => app.quit(), 500)
       return { status: 'installing' }

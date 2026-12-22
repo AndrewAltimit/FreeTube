@@ -297,4 +297,8 @@ if (process.env.IS_ELECTRON) {
       showToast(i18n.global.t('Video.External Player.OpeningTemplate', { videoOrPlaylist, externalPlayer }))
     }
   )
+
+  window.ftElectron.handleOpenInExternalPlayerError((externalPlayer) => {
+    showToast(i18n.global.t('Video.External Player.OpeningFailedTemplate', { externalPlayer }))
+  })
 }

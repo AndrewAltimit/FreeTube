@@ -251,6 +251,7 @@ let savedScrollTop = 0
 let lastScrolledVideoId = null
 let prevVideoBeforeDeletion = null
 let getPlaylistInfoRun = false
+let requestedPreviousVideoId = null
 
 /** @type {import('vue').ComputedRef<'local' | 'invidious'>} */
 const backendPreference = computed(() => store.getters.getBackendPreference)
@@ -355,12 +356,17 @@ watch(userPlaylistsReady, () => {
 })
 
 watch(selectedUserPlaylistVideoCount, () => {
+  // Switched to a remote playlist or the user playlist was deleted
+  if (selectedUserPlaylist.value == null) { return }
+
   // Re-fetch from local store when current user playlist updated
   parseUserPlaylist(selectedUserPlaylist.value)
   shufflePlaylistItems()
 })
 
 watch(selectedUserPlaylistLastUpdatedAt, () => {
+  if (selectedUserPlaylist.value == null) { return }
+
   // Re-fetch from local store when current user playlist updated
   parseUserPlaylist(selectedUserPlaylist.value)
 })
@@ -369,6 +375,10 @@ watch(() => props.videoId, (newId, oldId) => {
   if (!isCollapsed.value) {
     nextTick(scrollToCurrentVideo)
   }
+
+  // Going back from the first video wraps around to the last one
+  const isRequestedPreviousVideo = newId === requestedPreviousVideoId
+  requestedPreviousVideoId = null
 
   // Check if next video is from the shuffled list or if the user clicked a different video
   if (shuffleEnabled.value) {
@@ -380,7 +390,9 @@ watch(() => props.videoId, (newId, oldId) => {
       return item.videoId === oldId
     })
 
-    if ((newVideoIndex - 1) !== oldVideoIndex) {
+    const isAdjacentVideo = newVideoIndex !== -1 && Math.abs(newVideoIndex - oldVideoIndex) === 1
+
+    if (!isAdjacentVideo && !isRequestedPreviousVideo) {
       // User clicked a different video than expected. Re-shuffle the list
       shufflePlaylistItems()
     }
@@ -412,11 +424,8 @@ watch(isLoading, (newVal, oldVal) => {
 })
 
 watch(() => props.playlistId, () => {
-  if (!process.env.SUPPORTS_LOCAL_API || backendPreference.value === 'invidious') {
-    getPlaylistInformationInvidious()
-  } else {
-    getPlaylistInformationLocal()
-  }
+  getPlaylistInfoRun = false
+  getPlaylistInfoWithDelay()
 })
 
 onMounted(() => {
@@ -478,6 +487,9 @@ function getPlaylistInfoWithDelay() {
 
   if (selectedUserPlaylist.value != null) {
     parseUserPlaylist(selectedUserPlaylist.value)
+  } else if (isUserPlaylist.value) {
+    // Deleted user playlist, its ID only exists locally so never request it from a remote API
+    isLoading.value = false
   } else if (!process.env.SUPPORTS_LOCAL_API || backendPreference.value === 'invidious') {
     getPlaylistInformationInvidious()
   } else {
@@ -555,6 +567,9 @@ function playNextVideo() {
 
   const targetPlaylistItem = targetList[targetVideoIndex]
 
+  // The playlist hasn't loaded yet or is empty
+  if (targetPlaylistItem == null) { return }
+
   const routerPushPayload = {
     path: `/watch/${targetPlaylistItem.videoId}`,
     query: {
@@ -619,6 +634,7 @@ function playPreviousVideo() {
   const targetList = shuffleEnabled.value ? randomizedPlaylistItems.value : playlistItems.value
 
   const targetPlaylistItem = targetList[targetVideoIndex]
+  requestedPreviousVideoId = targetPlaylistItem.videoId
 
   router.push(
     {
@@ -863,7 +879,8 @@ const videoIsLastInInPlaylistItems = computed(() => {
 
 const shouldStopDueToPlaylistEnd = computed(() => {
   // Loop enabled = should not stop
-  return videoIsLastInInPlaylistItems.value && !loopEnabled.value
+  // Neither when the playlist hasn't loaded yet, as its end isn't known then
+  return playlistItems.value.length > 0 && videoIsLastInInPlaylistItems.value && !loopEnabled.value
 })
 
 defineExpose({

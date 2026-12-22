@@ -270,6 +270,11 @@ const actions = {
             playlist.lastUpdatedAt = dateNow
             anythingUpdated = true
           }
+          // One playlist without videos must not keep the others from loading
+          if (!Array.isArray(playlist.videos)) {
+            playlist.videos = []
+            anythingUpdated = true
+          }
           playlist.videos.forEach((v) => {
             // Ensure all videos has `timeAdded` property
             if (v.timeAdded == null) {
@@ -467,7 +472,10 @@ const mutations = {
     })
 
     if (i === -1) {
-      state.playlists.push(updatedPlaylist)
+      // Without videos it's an update to a playlist that was deleted in the meantime
+      if (updatedPlaylist.videos != null) {
+        state.playlists.push(updatedPlaylist)
+      }
     } else {
       const foundPlaylist = state.playlists[i]
       state.playlists.splice(i, 1, Object.assign(foundPlaylist, updatedPlaylist))

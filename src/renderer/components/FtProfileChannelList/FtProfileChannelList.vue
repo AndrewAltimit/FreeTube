@@ -229,7 +229,8 @@ function handleDeletePromptClick(value) {
       /** @type {Profile} */
       const profile = {
         ...props.profile,
-        subscriptions: deepCopy(subscriptions.value)
+        // `subscriptions` is only for display, its thumbnails may point to the current Invidious instance
+        subscriptions: deepCopy(props.profile.subscriptions.filter((channel) => !selected.has(channel.id)))
       }
 
       store.dispatch('updateProfile', profile)

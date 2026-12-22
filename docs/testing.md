@@ -1,9 +1,10 @@
 # Testing
 
-Unit tests run on [Vitest](https://vitest.dev/) with a happy-dom environment. Upstream FreeTube has no test suite; this fork's suite starts from the areas its bug fixes touch. Tests are not run in CI yet.
+Unit tests run on [Vitest](https://vitest.dev/) with a happy-dom environment. Upstream FreeTube has no test suite; this fork's suite starts from the areas its bug fixes touch. CI runs them on every pull request and push to `main`, and again before a release ([`ci-and-releases.md`](ci-and-releases.md)).
 
 ```bash
 pnpm test                  # run everything once
+pnpm run check             # the tests and every linter at once
 pnpm run test:watch        # re-run on change
 pnpm run test:coverage     # V8 coverage report in coverage/
 pnpm exec vitest run tests/unit/renderer/store   # one directory
@@ -23,6 +24,9 @@ Tests live in `tests/`, mirroring `src/`:
 | `tests/unit/renderer/player/` | Segment-index and manifest parsers against synthetic byte fixtures. |
 | `tests/unit/datastores/` | `handlers/base.js` against in-memory NeDB; `handlers/electron.js` against a stubbed `window.ftElectron`. |
 | `tests/unit/renderer/components/` | Component tests with `@vue/test-utils`, through a shared mount helper. |
+| `tests/unit/renderer/views/` | Logic of the route views, with their collaborators mocked. |
+| `tests/unit/main/` | The parts of `src/main/` that run without Electron, such as `updateAssets.js`. |
+| `tests/unit/site/` | The download page's `site/build.mjs`. |
 
 ## How the config mirrors the app
 

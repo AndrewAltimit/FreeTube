@@ -245,7 +245,12 @@ async function importSubscriptions() {
     if (jsonContent.subscriptions) {
       importNewPipeSubscriptions(jsonContent)
     } else {
-      importYouTubeSubscriptions(jsonContent)
+      try {
+        importYouTubeSubscriptions(jsonContent)
+      } finally {
+        // Also hide the progress bar when the file turns out to be invalid part way through
+        store.commit('setShowProgressBar', false)
+      }
     }
   }
 }
@@ -354,9 +359,15 @@ function importFreeTubeSubscriptions(textDecode) {
         })
         store.dispatch('updateProfile', primaryProfile.value)
       } else {
-        const existingProfileIndex = profileList.value.findIndex((profile) => {
-          return profile.name.includes(profileObject.name)
+        let existingProfileIndex = profileList.value.findIndex((profile) => {
+          return profile._id === profileObject._id
         })
+
+        if (existingProfileIndex === -1) {
+          existingProfileIndex = profileList.value.findIndex((profile) => {
+            return profile.name === profileObject.name
+          })
+        }
 
         if (existingProfileIndex !== -1) {
           const existingProfile = deepCopy(profileList.value[existingProfileIndex])
@@ -590,7 +601,7 @@ function importNewPipeSubscriptions(newPipeData) {
   primaryProfile.value.subscriptions = primaryProfile.value.subscriptions.concat(subscriptions)
   store.dispatch('updateProfile', primaryProfile.value)
   showToast(t('Settings.Data Settings.All subscriptions have been successfully imported'))
-  store.commit('updateShowProgressBar', false)
+  store.commit('setShowProgressBar', false)
 }
 
 // #endregion subscriptions import
@@ -891,7 +902,11 @@ async function importFreeTubeWatchHistory(textDecode) {
       // FreeTube history export does not have this data if the video was marked as watched manually, setting default value
       historyObject.description = historyObject.description ?? ''
 
-      historyItems.set(historyObject.videoId, historyObject)
+      const existingEntry = historyItems.get(historyObject.videoId)
+
+      if (existingEntry?.timeWatched == null || historyObject.timeWatched > existingEntry.timeWatched) {
+        historyItems.set(historyObject.videoId, historyObject)
+      }
     }
   })
 
@@ -956,7 +971,8 @@ async function importYouTubeWatchHistory(historyData) {
   ].concat(Object.keys(keyMapping))
 
   // deep copy so we don't get errors from Electron when we try to pass reactive objects through the IPC channels
-  const historyItems = new Map(deepCopy(Object.entries(historyCacheById.value)))
+  const localEntries = deepCopy(historyCacheById.value)
+  const historyItems = new Map(Object.entries(localEntries))
 
   filteredHistoryData.forEach(element => {
     const historyObject = {}
@@ -986,7 +1002,17 @@ async function importYouTubeWatchHistory(historyData) {
       historyObject.watchProgress = 1
       historyObject.isLive = false
 
-      historyItems.set(historyObject.videoId, historyObject)
+      const existingEntry = historyItems.get(historyObject.videoId)
+
+      if (existingEntry?.timeWatched == null || historyObject.timeWatched > existingEntry.timeWatched) {
+        // The local entry has more data than the export (e.g. length, watch progress and last viewed playlist),
+        // so only take the watched time from the export when there is one.
+        historyItems.set(historyObject.videoId, {
+          ...historyObject,
+          ...localEntries[historyObject.videoId],
+          timeWatched: historyObject.timeWatched
+        })
+      }
     }
   })
 

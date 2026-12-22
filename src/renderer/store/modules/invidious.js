@@ -74,6 +74,19 @@ const actions = {
   }
 }
 
+/**
+ * `URL` keeps the username and password percent-encoded, but the server expects the original characters.
+ * @param {string} value
+ */
+function decodeCredential(value) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    // Contains a literal `%`, which `URL` leaves as it is
+    return value
+  }
+}
+
 const mutations = {
   setCurrentInvidiousInstance(state, value) {
     state.currentInvidiousInstance = value
@@ -86,7 +99,7 @@ const mutations = {
     let authorization = null
 
     if (url && (url.username.length > 0 || url.password.length > 0)) {
-      authorization = `Basic ${base64EncodeUtf8(`${url.username}:${url.password}`)}`
+      authorization = `Basic ${base64EncodeUtf8(`${decodeCredential(url.username)}:${decodeCredential(url.password)}`)}`
     }
 
     state.currentInvidiousInstanceAuthorization = authorization

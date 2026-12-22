@@ -174,12 +174,17 @@ function updateSearchHistoryEntry() {
   store.dispatch('updateSearchHistoryEntry', persistentSearchHistoryPayload)
 }
 
+// Incremented for every new search, so that responses for a previous one can be ignored
+let currentSearchId = 0
+
 function checkSearchCache(payload) {
   if (payload.query.length > SEARCH_CHAR_LIMIT) {
     console.warn(`Search character limit is: ${SEARCH_CHAR_LIMIT}`)
     showToast(t('Search character limit', { searchCharacterLimit: SEARCH_CHAR_LIMIT }))
     return
   }
+
+  currentSearchId++
 
   const sameSearch = sessionSearchHistory.value.filter((search) => {
     return search.query === payload.query && searchFiltersMatch(payload.searchSettings, search.searchSettings)
@@ -209,6 +214,7 @@ function checkSearchCache(payload) {
 }
 
 async function performSearchLocal(payload) {
+  const searchId = currentSearchId
   isLoading.value = true
 
   try {
@@ -217,6 +223,8 @@ async function performSearchLocal(payload) {
       payload.searchSettings,
       showFamilyFriendlyOnly.value
     )
+
+    if (searchId !== currentSearchId) { return }
 
     apiUsed.value = 'local'
 
@@ -244,6 +252,8 @@ async function performSearchLocal(payload) {
   } catch (err) {
     console.error(err)
 
+    if (searchId !== currentSearchId) { return }
+
     const errorMessage = t('Local API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
       copyToClipboard(err)
@@ -259,8 +269,12 @@ async function performSearchLocal(payload) {
 }
 
 async function getNextpageLocal(payload) {
+  const searchId = currentSearchId
+
   try {
     const { results, continuationData, validResultsCount } = await getLocalSearchContinuation(payload.options.nextPageRef)
+
+    if (searchId !== currentSearchId) { return }
 
     apiUsed.value = 'local'
 
@@ -287,6 +301,8 @@ async function getNextpageLocal(payload) {
   } catch (err) {
     console.error(err)
 
+    if (searchId !== currentSearchId) { return }
+
     const errorMessage = t('Local API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
       copyToClipboard(err)
@@ -302,6 +318,8 @@ async function getNextpageLocal(payload) {
 }
 
 async function performSearchInvidious(payload, options = { resetSearchPage: false }) {
+  const searchId = currentSearchId
+
   if (options.resetSearchPage) {
     searchPage.value = 1
   }
@@ -316,6 +334,8 @@ async function performSearchInvidious(payload, options = { resetSearchPage: fals
       validResultsCount,
       rawResultsCount,
     } = await getInvidiousSearchResults(payload.query, searchPage.value, payload.searchSettings)
+    if (searchId !== currentSearchId) { return }
+
     if (!results) {
       return
     }
@@ -352,6 +372,8 @@ async function performSearchInvidious(payload, options = { resetSearchPage: fals
     }
   } catch (err) {
     console.error(err)
+
+    if (searchId !== currentSearchId) { return }
 
     const errorMessage = t('Invidious API Error (Click to copy)')
     showToast(`${errorMessage}: ${err}`, 10000, () => {
@@ -398,9 +420,7 @@ function replaceShownResults(history) {
   apiUsed.value = history.apiUsed
   lastSearchHasSomeValidResults.value = history.lastSearchHasSomeValidResults
 
-  if (history.nextPageRef != null) {
-    nextPageRef.value = history.nextPageRef
-  }
+  nextPageRef.value = history.nextPageRef ?? null
 
   if (typeof (history.searchPage) !== 'undefined') {
     searchPage.value = history.searchPage

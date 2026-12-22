@@ -376,9 +376,9 @@ const actions = {
     let urlType = 'unknown'
 
     const channelPattern =
-      /^\/(?:(?:channel|user|c)\/)?(?<channelId>[^/]+)(?:\/(?<tab>join|featured|videos|shorts|live|streams|podcasts|releases|courses|shows|playlists|about|community|channels))?\/?$/
+      /^\/(?!feed\/)(?:(?:channel|user|c)\/)?(?<channelId>[^/]+)(?:\/(?<tab>join|featured|videos|shorts|live|streams|podcasts|releases|courses|shows|playlists|about|community|posts|channels))?\/?$/
 
-    const hashtagPattern = /^\/hashtag\/(?<tag>[^#&/?]+)$/
+    const hashtagPattern = /^\/hashtag\/(?<tag>[^#&/?]+)\/?$/
     const clipPattern = /^\/clip\/(?<clipId>.+)/
     const postPattern = /^\/post\/(?<postId>.+)/
     const showPattern = /^\/show\/VL(?<playlistId>.+)/
@@ -386,7 +386,7 @@ const actions = {
     const typePatterns = new Map([
       ['playlist', /^(\/playlist\/?|\/embed(\/?videoseries)?)$/],
       ['show', showPattern],
-      ['search', /^\/results|search\/?$/],
+      ['search', /^\/(?:results|search)\/?$/],
       ['hashtag', hashtagPattern],
       ['post', postPattern],
       ['feed', feedPattern],
@@ -557,6 +557,7 @@ const actions = {
             subPath = 'about'
             break
           case 'community':
+          case 'posts':
             if (url.searchParams.has('lb')) {
               // if it has the lb search parameter then it is linking a specific community post
               const postId = url.searchParams.get('lb')
@@ -679,8 +680,8 @@ const mutations = {
 
     if (sameSearch !== -1) {
       state.sessionSearchHistory[sameSearch].data = payload.data
-      if (payload.nextPageRef) {
-        // Local API
+      if (payload.nextPageRef !== undefined) {
+        // Local API, `null` when there are no more pages
         state.sessionSearchHistory[sameSearch].nextPageRef = payload.nextPageRef
       } else if (payload.searchPage) {
         // Invidious API

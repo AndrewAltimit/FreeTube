@@ -21,7 +21,7 @@ const { values: args } = parseArgs({
     runs: { type: 'string', default: '5' },
     'load-more': { type: 'string', default: '5' },
     cdp: { type: 'string', default: 'http://127.0.0.1:9223' },
-    // the dev server; a packaged build loads the renderer from file://
+    // the dev server; a packaged build loads the renderer from app://bundle
     url: { type: 'string', default: 'http://localhost:9080' },
     inspector: { type: 'string', default: 'http://127.0.0.1:9222' },
     json: { type: 'string' },

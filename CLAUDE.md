@@ -28,7 +28,7 @@ A single-maintainer fork of [FreeTubeApp/FreeTube](https://github.com/FreeTubeAp
 | [`_scripts/`](_scripts/) | Webpack configs per target, the dev runner, electron-builder config, locale and instance tooling. |
 | [`tests/`](tests/) | Vitest unit tests mirroring `src/`; config in `vitest.config.mjs` ([`docs/testing.md`](docs/testing.md)). |
 | [`docs/`](docs/README.md) | This fork's technical reference. Index at [`docs/README.md`](docs/README.md); writing rules in [`docs/CLAUDE.md`](docs/CLAUDE.md). |
-| [`.github/workflows/`](.github/workflows/) | CI gate and tagged releases, on the self-hosted arm64 runner ([`docs/ci-and-releases.md`](docs/ci-and-releases.md)). |
+| [`.github/workflows/`](.github/workflows/) | CI gate and tagged releases, on the self-hosted arm64 runner; Windows and macOS packages build on GitHub-hosted runners ([`docs/ci-and-releases.md`](docs/ci-and-releases.md)). |
 | [`site/`](site/) | A download page (`build.mjs` renders it from the latest release); its Pages workflow is parked, so nothing deploys it. |
 | [`.github/workflows-disabled/`](.github/workflows-disabled/README.md) | Upstream workflows the fork has not rebuilt, and the fork's Pages deploy, parked. |
 
@@ -41,21 +41,23 @@ pnpm install                 # once per clone; also installs the lefthook pre-co
 pnpm run dev                 # Electron app with hot reload; uses %APPDATA%/FreeTube-dev, not the real profile
 pnpm run dev:web             # browser build (no Local API, no main process)
 pnpm run debug               # dev with --remote-debug (attach from VS Code)
-pnpm run lint                # ESLint + Stylelint; the gate before every commit
+pnpm run gate                # everything CI runs: check, then pack, then pack:web
+pnpm run check               # lint-all and the unit tests at once
+pnpm run lint                # ESLint + Stylelint
 pnpm run lint-fix            # auto-fix what it can
-pnpm run lint-all            # lint + locale JSON/YAML
+pnpm run lint-all            # lint + JSON + YAML (locales, workflows, root config)
 pnpm test                    # Vitest unit tests (tests/); test:watch, test:coverage
-pnpm run checkforbadtemplates  # Vue templates referencing missing components
+pnpm run checkforbadtemplates  # lists translations whose {placeholders} differ from en-US; always exits 0
 pnpm run build               # pack all webpack targets + electron-builder for this platform
 ```
 
-Upstream never had a test suite; this fork added one on Vitest ([`docs/testing.md`](docs/testing.md)). The gate before a commit lands on `main` is `pnpm run lint && pnpm test && pnpm run pack && pnpm run pack:web`: lint, unit tests, then compiling every target including the web build. [`ci.yml`](.github/workflows/ci.yml) runs the same gate on every PR and push to `main`. Unit tests don't cover the Electron main process or real YouTube responses, so changes there still need the app run by hand; the [`verify` skill](.claude/skills/verify/SKILL.md) covers how.
+Upstream never had a test suite; this fork added one on Vitest ([`docs/testing.md`](docs/testing.md)). The gate before a commit lands on `main` is `pnpm run gate`: every linter and the unit tests at once (`check`), then compiling every target (`pack`), then the web build (`pack:web`). [`ci.yml`](.github/workflows/ci.yml) runs the same gate on every PR and push to `main`. Unit tests cover only the parts of the main process that run without Electron, and no real YouTube responses, so changes there still need the app run by hand; the [`verify` skill](.claude/skills/verify/SKILL.md) covers how.
 
 ## Conventions
 
 - **Branches:** work on a feature branch off `main`, merge into `main`. There is no `development` branch in this fork's workflow ([`docs/fork-workflow.md`](docs/fork-workflow.md)).
-- **Lint, tests and pack are the gate.** `pnpm run lint`, `pnpm test`, `pnpm run pack` and `pnpm run pack:web` must pass. A bug fix comes with a test that fails without it, where the code is reachable from a unit test. The lefthook pre-commit hook runs ESLint and Stylelint on staged files only; don't bypass it, and don't treat it as the whole gate.
-- **Every user-visible string goes through i18n.** `vue-i18n/no-raw-text` and `no-dynamic-keys` are lint errors. Add keys to `static/locales/en-US.yaml` only.
+- **Lint, tests and pack are the gate.** `pnpm run gate` must pass. A bug fix comes with a test that fails without it, where the code is reachable from a unit test. The lefthook pre-commit hook runs ESLint and Stylelint on staged files only; don't bypass it, and don't treat it as the whole gate.
+- **Every user-visible string goes through i18n.** `vue-i18n/no-raw-text`, `no-dynamic-keys` and `no-missing-keys` are lint errors. Add keys to `static/locales/en-US.yaml` only.
 - **Both APIs, both builds.** A data-path change has to work with the Local API (`youtubei.js`) and Invidious, and must not break the web build. Guard Electron-only code with `process.env.IS_ELECTRON` and Local-API-only code with `process.env.SUPPORTS_LOCAL_API` ([`docs/architecture.md`](docs/architecture.md#build-targets-and-flags)).
 - **New settings follow the settings-module recipe.** The comment block at the top of [`src/renderer/store/modules/settings.js`](src/renderer/store/modules/settings.js) is authoritative; read it before adding one.
 - **Keep dependencies minimal.** A new npm package needs a reason a few lines of code can't cover. Licences must be AGPL-compatible free software.
