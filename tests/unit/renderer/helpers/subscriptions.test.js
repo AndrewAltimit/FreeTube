@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { parseYouTubeRSSFeed, updateVideoListAfterProcessing } from '../../../../src/renderer/helpers/subscriptions.js'
+import { getChannelIdsKey, parseYouTubeRSSFeed, updateVideoListAfterProcessing } from '../../../../src/renderer/helpers/subscriptions.js'
 
 const getters = vi.hoisted(() => ({
   getHideLiveStreams: false,
@@ -196,6 +196,15 @@ describe('updateVideoListAfterProcessing', () => {
   })
 })
 
+describe('getChannelIdsKey', () => {
+  it('only depends on which channels there are', () => {
+    const key = getChannelIdsKey([{ id: 'UC1', name: 'Old' }, { id: 'UC2' }])
+
+    expect(getChannelIdsKey([{ id: 'UC2' }, { id: 'UC1', name: 'New' }])).toBe(key)
+    expect(getChannelIdsKey([{ id: 'UC1' }])).not.toBe(key)
+  })
+})
+
 describe('parseYouTubeRSSFeed', () => {
   it('parses channel name and entries', async () => {
     const feed = buildFeed([
@@ -276,23 +285,23 @@ describe('parseYouTubeRSSFeed', () => {
     expect(result.videos[0].title).toBe('Tom & Jerry <3')
   })
 
-  it('returns an empty video list for malformed XML', async () => {
-    expect(await parseYouTubeRSSFeed('<feed><unclosed>', CHANNEL_ID)).toEqual({ videos: [] })
+  it('reports a failure (null) for malformed XML', async () => {
+    expect(await parseYouTubeRSSFeed('<feed><unclosed>', CHANNEL_ID)).toEqual({ videos: null })
   })
 
-  it('returns an empty video list for an empty string', async () => {
-    expect(await parseYouTubeRSSFeed('', CHANNEL_ID)).toEqual({ videos: [] })
+  it('reports a failure (null) for an empty string', async () => {
+    expect(await parseYouTubeRSSFeed('', CHANNEL_ID)).toEqual({ videos: null })
   })
 
-  it('returns an empty video list for an HTML error page', async () => {
-    expect(await parseYouTubeRSSFeed('<html><body>404 Not Found</body></html>', CHANNEL_ID)).toEqual({ videos: [] })
+  it('reports a failure (null) for an HTML error page', async () => {
+    expect(await parseYouTubeRSSFeed('<html><body>404 Not Found</body></html>', CHANNEL_ID)).toEqual({ videos: null })
   })
 
-  it('returns an empty video list when an entry is missing its video id', async () => {
+  it('reports a failure (null) when an entry is missing its video id', async () => {
     const feed = buildFeed([
       { videoId: 'dQw4w9WgXcQ', title: 'T', published: '2024-01-01T00:00:00+00:00' },
     ]).replace(/<yt:videoId>[^<]*<\/yt:videoId>/, '')
 
-    expect(await parseYouTubeRSSFeed(feed, CHANNEL_ID)).toEqual({ videos: [] })
+    expect(await parseYouTubeRSSFeed(feed, CHANNEL_ID)).toEqual({ videos: null })
   })
 })

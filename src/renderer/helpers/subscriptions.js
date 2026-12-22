@@ -1,6 +1,14 @@
 import store from '../store/index'
 
 /**
+ * Identifies a set of channels, regardless of their order, names and thumbnails
+ * @param {{ id: string }[]} channels
+ */
+export function getChannelIdsKey(channels) {
+  return channels.map(channel => channel.id).sort().join()
+}
+
+/**
  * Filtering and sort based on user preferences
  * @param {any[]} videos
  */
@@ -40,6 +48,7 @@ export function updateVideoListAfterProcessing(videos) {
 }
 
 /**
+ * Resolves to `videos: null` if the string is not a valid feed
  * @param {string} rssString
  * @param {string} channelId
  */
@@ -61,8 +70,9 @@ export async function parseYouTubeRSSFeed(rssString, channelId) {
       videos: await Promise.all(promises)
     }
   } catch {
+    // Not a feed (e.g. an HTML error page): null means failed, so that the cached videos are kept
     return {
-      videos: []
+      videos: null
     }
   }
 }

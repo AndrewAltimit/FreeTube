@@ -56,16 +56,20 @@ function profileSort(a, b) {
 }
 
 const actions = {
+  /**
+   * @returns {Promise<boolean>} `false` if the saved profiles could not be read. Only the empty placeholder profile
+   * exists then, anything that writes it to the database would overwrite the real main profile.
+   */
   async grabAllProfiles({ rootState, commit, state }, defaultName = null) {
     let profiles
     try {
       profiles = await DBProfileHandlers.find()
     } catch (errMessage) {
       console.error(errMessage)
-      return
+      return false
     }
 
-    if (!Array.isArray(profiles)) return
+    if (!Array.isArray(profiles)) return false
 
     if (profiles.length === 0) {
       // Create a default profile and persist it
@@ -86,7 +90,8 @@ const actions = {
         console.error(errMessage)
       }
 
-      return
+      // Nothing was saved before, so there is nothing to lose even if the profile could not be created
+      return true
     }
 
     // We want the primary profile to always be first
@@ -104,6 +109,7 @@ const actions = {
     }
 
     commit('setProfileList', profiles)
+    return true
   },
 
   async batchUpdateSubscriptionDetails({ dispatch, state }, channels) {
@@ -311,6 +317,11 @@ const mutations = {
 
     if (i !== -1) {
       state.profileList.splice(i, 1)
+
+      // The active profile can be deleted in another window
+      if (state.activeProfile === profileId) {
+        state.activeProfile = MAIN_PROFILE_ID
+      }
     }
   }
 }
