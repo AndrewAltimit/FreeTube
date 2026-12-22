@@ -21,6 +21,7 @@ import {
   UI_SCALE,
 } from '../constants'
 import * as baseHandlers from '../datastores/handlers/base'
+import { buildDisableFeaturesValue } from './chromiumFeatures'
 import { extractExpiryTimestamp, ImageCache } from './ImageCache'
 import { constants as fsConstants, existsSync } from 'fs'
 import asyncFs from 'fs/promises'
@@ -327,6 +328,11 @@ function runApp() {
   if (disableHardwareAcceleration) {
     app.commandLine.appendSwitch('disable-gpu')
   }
+
+  app.commandLine.appendSwitch(
+    'disable-features',
+    buildDisableFeaturesValue(app.commandLine.getSwitchValue('disable-features'))
+  )
 
   const PLAYER_CACHE_PATH = `${userDataPath}/player_cache`
 
