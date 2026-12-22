@@ -162,11 +162,8 @@ async function internalGeneratePotoken(videoId, context, initialAttestationData,
   let webContentsView
 
   try {
-    if (proxyUrl) {
-      await theSession.setProxy({
-        proxyRules: proxyUrl
-      })
-    }
+    // The session is reused, so this also has to undo the proxy of an earlier run
+    await theSession.setProxy(proxyUrl ? { proxyRules: proxyUrl } : { mode: 'system' })
 
     webContentsView = new WebContentsView({
       webPreferences: {

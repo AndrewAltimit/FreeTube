@@ -169,6 +169,15 @@ export default {
   },
 
   /**
+   * @param {(externalPlayer: string) => void} handler called when the external player could not be started
+   */
+  handleOpenInExternalPlayerError: (handler) => {
+    ipcRenderer.on(IpcChannels.OPEN_IN_EXTERNAL_PLAYER_ERROR, (_, externalPlayer) => {
+      handler(externalPlayer)
+    })
+  },
+
+  /**
    * @param {number} factor
    */
   setZoomFactor: (factor) => {

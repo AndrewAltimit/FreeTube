@@ -200,10 +200,12 @@ describe('history', () => {
     expect(await all(db.history, { stripId: true })).toEqual([record('a', 100, { watchProgress: 42 })])
   })
 
-  it('updateWatchProgress creates a record for an unknown video', async () => {
-    await handlers.history.updateWatchProgress('new', 7)
+  // Regression: these upserted, so watching on after removing a video from the history left a record without any details
+  it('updateWatchProgress and updateLastViewedPlaylist do not create a record for a removed video', async () => {
+    await handlers.history.updateWatchProgress('removed', 7)
+    await handlers.history.updateLastViewedPlaylist('removed', 'PL1', 'user', 'item1')
 
-    expect(await all(db.history, { stripId: true })).toEqual([{ videoId: 'new', watchProgress: 7 }])
+    expect(await all(db.history)).toEqual([])
   })
 
   it('updateLastViewedPlaylist sets the playlist fields', async () => {
@@ -378,6 +380,19 @@ describe('playlists', () => {
     await handlers.playlists.upsert({ _id: 'pl9', playlistName: 'Nine', videos: [] })
 
     expect(await getPlaylist('pl9')).toEqual({ _id: 'pl9', playlistName: 'Nine', videos: [] })
+  })
+
+  // Regression: these upserted, and a playlist document without its videos kept every playlist from loading
+  it('updates to a deleted playlist do not bring back a partial one', async () => {
+    await handlers.playlists.upsert({ _id: 'gone', lastPlayedAt: 1 })
+    await handlers.playlists.upsertVideoByPlaylistId('gone', 1, video('a'))
+    await handlers.playlists.upsertVideosByPlaylistId('gone', 1, [video('a')])
+    await handlers.playlists.deleteVideoIdByPlaylistId('gone', 1, 'a', 'item-a')
+    await handlers.playlists.deleteVideoIdByPlaylistId('gone', 1, 'a', null)
+    await handlers.playlists.deleteVideoIdsByPlaylistId('gone', 1, ['item-a'])
+    await handlers.playlists.deleteAllVideosByPlaylistId('gone')
+
+    expect(await getPlaylist('gone')).toBeNull()
   })
 
   it('upsertVideoByPlaylistId appends one video and bumps lastUpdatedAt', async () => {

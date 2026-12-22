@@ -119,11 +119,11 @@ class History {
   }
 
   static updateWatchProgress(videoId, watchProgress) {
-    return db.history.updateAsync({ videoId }, { $set: { watchProgress } }, { upsert: true })
+    return db.history.updateAsync({ videoId }, { $set: { watchProgress } })
   }
 
   static updateLastViewedPlaylist(videoId, lastViewedPlaylistId, lastViewedPlaylistType, lastViewedPlaylistItemId) {
-    return db.history.updateAsync({ videoId }, { $set: { lastViewedPlaylistId, lastViewedPlaylistType, lastViewedPlaylistItemId } }, { upsert: true })
+    return db.history.updateAsync({ videoId }, { $set: { lastViewedPlaylistId, lastViewedPlaylistType, lastViewedPlaylistItemId } })
   }
 
   static unsetLastViewedPlaylistForVideos(videoIds, lastViewedPlaylistId) {
@@ -214,7 +214,8 @@ class Playlists {
   }
 
   static upsert(playlist) {
-    return db.playlists.updateAsync({ _id: playlist._id }, { $set: playlist }, { upsert: true })
+    // Without videos it's a partial update, which must not bring back a playlist that was deleted in the meantime
+    return db.playlists.updateAsync({ _id: playlist._id }, { $set: playlist }, { upsert: playlist.videos != null })
   }
 
   static upsertVideoByPlaylistId(_id, lastUpdatedAt, videoData) {
@@ -223,8 +224,7 @@ class Playlists {
       {
         $push: { videos: videoData },
         $set: { lastUpdatedAt }
-      },
-      { upsert: true }
+      }
     )
   }
 
@@ -234,8 +234,7 @@ class Playlists {
       {
         $push: { videos: { $each: videos } },
         $set: { lastUpdatedAt }
-      },
-      { upsert: true }
+      }
     )
   }
 
@@ -250,8 +249,7 @@ class Playlists {
         {
           $pull: { videos: { playlistItemId } },
           $set: { lastUpdatedAt }
-        },
-        { upsert: true }
+        }
       )
     } else if (videoId != null) {
       return db.playlists.updateAsync(
@@ -259,8 +257,7 @@ class Playlists {
         {
           $pull: { videos: { videoId } },
           $set: { lastUpdatedAt }
-        },
-        { upsert: true }
+        }
       )
     } else {
       throw new Error(`Both videoId & playlistItemId are absent, _id: ${_id}`)
@@ -273,16 +270,14 @@ class Playlists {
       {
         $pull: { videos: { playlistItemId: { $in: playlistItemIds } } },
         $set: { lastUpdatedAt }
-      },
-      { upsert: true }
+      }
     )
   }
 
   static deleteAllVideosByPlaylistId(_id) {
     return db.playlists.updateAsync(
       { _id },
-      { $set: { videos: [] } },
-      { upsert: true }
+      { $set: { videos: [] } }
     )
   }
 

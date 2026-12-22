@@ -560,6 +560,14 @@ const customActions = {
             commit('updateRecordLastViewedPlaylistIdInHistoryCache', data)
             break
 
+          case SyncEvents.HISTORY.UNSET_PLAYLIST_FOR_VIDEOS:
+            commit('unsetRecordsLastViewedPlaylistIdInHistoryCache', data)
+            break
+
+          case SyncEvents.HISTORY.UNSET_PLAYLISTS:
+            commit('unsetRecordsLastViewedPlaylistIdsInHistoryCache', data)
+            break
+
           case SyncEvents.GENERAL.DELETE:
             commit('removeFromHistoryCacheById', data)
             break
@@ -653,6 +661,18 @@ const customActions = {
 
           case SyncEvents.PLAYLISTS.DELETE_VIDEOS:
             commit('removeVideos', data)
+            break
+
+          case SyncEvents.PLAYLISTS.DELETE_ALL_VIDEOS:
+            commit('removeAllVideos', data)
+            break
+
+          case SyncEvents.GENERAL.DELETE_MULTIPLE:
+            data.forEach(playlistId => commit('removePlaylist', playlistId))
+            break
+
+          case SyncEvents.GENERAL.DELETE_ALL:
+            commit('removeAllPlaylists')
             break
 
           default:

@@ -227,6 +227,14 @@ describe('playlists store module', () => {
       expect(playlistIds(store)).toEqual(['a', 'new'])
     })
 
+    it('does not add a partial playlist that is not in the list', async () => {
+      const { store } = buildStore({ list: [playlist('a')] })
+
+      await store.dispatch('updatePlaylistLastPlayedAt', { _id: 'deleted' })
+
+      expect(playlistIds(store)).toEqual(['a'])
+    })
+
     it('updatePlaylistLastPlayedAt sets lastPlayedAt but not lastUpdatedAt', async () => {
       const { store } = buildStore({ list: [playlist('a')] })
 
@@ -484,6 +492,19 @@ describe('playlists store module', () => {
       expect(repaired.createdAt).toBe(NOW)
       expect(repaired.lastUpdatedAt).toBe(NOW)
       expect(repaired.videos[0]).toEqual({ videoId: 'v', timeAdded: NOW, playlistItemId: expect.any(String), type: 'video' })
+    })
+
+    // Regression: one playlist without a videos array threw, and no playlist loaded
+    it('repairs a playlist without videos and loads the others', async () => {
+      const { videos, ...withoutVideos } = playlist('broken')
+      DBPlaylistHandlers.find.mockResolvedValue([withoutVideos, playlist('fine')])
+      const { store } = buildStore({ quickBookmark: 'fine' })
+
+      await store.dispatch('grabAllPlaylists')
+
+      expect(playlistIds(store)).toEqual(['broken', 'fine'])
+      expect(store.getters.getPlaylistsReady).toBe(true)
+      expect(DBPlaylistHandlers.upsert.mock.calls).toEqual([[expect.objectContaining({ _id: 'broken', videos: [] })]])
     })
 
     it('gives a playlist with no id a generated one', async () => {
